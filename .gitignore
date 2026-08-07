@@ -1,0 +1,42 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.venv/
+venv/
+.env
+*.egg-info/
+dist/
+build/
+*.egg
+
+# PyInstaller
+*.manifest
+*.spec
+!packaging/jungle.spec
+
+# Release folder - keep README; exe is tracked for deliverable
+# allow release/Jungle.exe - do not ignore
+release/_internal/
+release/build/
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+.DS_Store
+Thumbs.db
+
+# Test
+.pytest_cache/
+.coverage
+htmlcov/
+coverage.xml
+
+# Temp
+tmp/
+.tmp/
+/.agents
+*.exe

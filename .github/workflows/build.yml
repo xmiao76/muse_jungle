@@ -1,0 +1,51 @@
+name: Build Jungle Windows exe
+
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+
+jobs:
+  build-windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+          pip install -r requirements-dev.txt
+          pip install pillow
+      - name: Run tests (engine + AI)
+        run: |
+          python -m pytest tests/test_board.py tests/test_rules.py tests/test_river_jump.py tests/test_coords_flip.py tests/test_traps_den.py tests/test_game_flow.py tests/test_ai_search.py tests/test_evaluator.py -v
+      - name: Run GUI logic tests (offscreen)
+        run: |
+          $env:QT_QPA_PLATFORM="offscreen"
+          python -m pytest tests/test_gui_logic.py -v
+      - name: Build exe with PyInstaller
+        run: |
+          python -m PyInstaller packaging/jungle.spec --noconfirm
+          dir dist
+          copy dist\Jungle.exe release\Jungle.exe
+          copy README.md release\README.md
+          dir release
+      - name: Smoke test packaged exe
+        run: |
+          .\release\Jungle.exe --smoke
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Jungle-Windows
+          path: |
+            release/Jungle.exe
+            release/README.md
+            dist/Jungle.exe
+      - name: Show file info
+        run: |
+          file release/Jungle.exe
+          dir release
