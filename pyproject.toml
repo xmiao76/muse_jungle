@@ -2,24 +2,22 @@
 requires = ["setuptools>=68", "wheel"]
 build-backend = "setuptools.build_meta"
 
+# The Python tree is now the rules/AI oracle plus parity harnesses for the
+# shared Rust core (staged removal of the legacy PySide app). No GUI deps,
+# no console scripts.
 [project]
-name = "jungle-dou-shou-qi"
+name = "jungle-dou-shou-qi-oracle"
 version = "1.0.0"
-description = "Jungle (Dou Shou Qi) Windows desktop - Human vs AI"
+description = "Jungle (Dou Shou Qi) rules/AI oracle and parity harnesses"
 requires-python = ">=3.11"
-dependencies = ["PySide6>=6.6.0"]
-
-[project.scripts]
-jungle = "jungle.app:main"
+dependencies = []
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-qt_api = "pyside6"
 addopts = "-q"
 
 [tool.coverage.run]
-source = ["jungle"]
-omit = ["jungle/gui/*", "jungle/app.py"]
+source = ["jungle", "tools"]
 
 [tool.ruff]
 line-length = 100

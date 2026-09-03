@@ -111,3 +111,22 @@ def test_no_legal_moves_loses():
     gs=GameState(board=board, side_to_move=Side.TOP)
     assert gs.is_terminal()
     assert gs.winner()==Side.BOTTOM
+
+def test_rat_in_water_cannot_capture_rat_on_land():
+    board=[[None]*COLS for _ in range(ROWS)]
+    board[3][1]=(Side.TOP, PieceType.RAT) # water
+    board[3][0]=(Side.BOTTOM, PieceType.RAT) # land
+    gs=GameState(board=board, side_to_move=Side.TOP)
+    caps=[m for m in gs.legal_moves_for(3,1) if m.is_capture]
+    assert caps==[]
+    # swimming and coming ashore quietly are still legal
+    quiet={(m.to_r, m.to_c) for m in gs.legal_moves_for(3,1) if not m.is_capture}
+    assert quiet=={(2,1),(4,1),(3,2)}
+
+def test_rat_on_land_cannot_capture_rat_in_water():
+    board=[[None]*COLS for _ in range(ROWS)]
+    board[3][0]=(Side.BOTTOM, PieceType.RAT) # land
+    board[3][1]=(Side.TOP, PieceType.RAT) # water
+    gs=GameState(board=board, side_to_move=Side.BOTTOM)
+    caps=[m for m in gs.legal_moves_for(3,0) if m.is_capture]
+    assert caps==[]

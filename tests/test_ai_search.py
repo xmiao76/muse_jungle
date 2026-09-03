@@ -1,8 +1,10 @@
 import time
-from jungle.engine.game import new_game, GameState
-from jungle.engine.pieces import Side, PieceType
-from jungle.engine.board import ROWS, COLS
+
 from jungle.ai.ai_player import AIPlayer
+from jungle.engine.board import COLS, ROWS
+from jungle.engine.game import GameState, new_game
+from jungle.engine.pieces import PieceType, Side
+
 
 def test_ai_returns_legal():
     gs=new_game(Side.TOP)
@@ -21,11 +23,15 @@ def test_ai_respects_time_limit():
     assert mv is not None
 
 def test_ai_deterministic():
+    # time_limit=0 disables all wall-clock checks, so the search runs to full
+    # depth deterministically. A nonzero budget is inherently timing-dependent:
+    # depth 3 takes ~0.35s from the initial position, so a 0.4s budget finishes
+    # it on some runs/machines and not others, yielding different moves.
     gs=new_game(Side.TOP)
     ai=AIPlayer("medium")
-    mv1=ai.choose_move(gs, time_limit=0.4)
+    mv1=ai.choose_move(gs, time_limit=0)
     gs2=new_game(Side.TOP)
-    mv2=ai.choose_move(gs2, time_limit=0.4)
+    mv2=ai.choose_move(gs2, time_limit=0)
     assert mv1==mv2
 
 def test_ai_on_random_positions_always_legal():

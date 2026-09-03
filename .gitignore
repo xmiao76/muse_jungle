@@ -4,6 +4,7 @@ __pycache__/
 *$py.class
 *.so
 .venv/
+.venv-win/
 venv/
 .env
 *.egg-info/
@@ -40,3 +41,12 @@ tmp/
 .tmp/
 /.agents
 *.exe
+
+# Rust build outputs (cargo default + tools/build_rust.sh manual dir)
+/target/
+target/
+
+# Built static site (tools/build_web.sh assembles it from ui/ + the wasm
+# artifact; Pages deploys this dir, CI rebuilds it — never commit it).
+/public/
+public/

@@ -1,25 +1,19 @@
 PY ?= python
 PIP ?= pip
 
-.PHONY: run test test-cov lint package smoke clean
-
-run:
-	$(PY) -m jungle
+# Oracle + harness checks. The legacy PySide app and its exe pipeline are
+# gone (staged removal); the shared core is built via tools/build_rust.sh,
+# tools/build_wasm.sh, tools/build_web.sh, tested with node --test.
+.PHONY: test test-cov lint clean
 
 test:
-	QT_QPA_PLATFORM=offscreen $(PY) -m pytest -q
+	$(PY) -m pytest -q
 
 test-cov:
-	QT_QPA_PLATFORM=offscreen $(PY) -m pytest --cov=jungle --cov-report=term-missing -q
+	$(PY) -m pytest --cov=jungle --cov-report=term-missing -q
 
 lint:
-	ruff check jungle tests || true
-
-package:
-	pyinstaller packaging/jungle.spec --noconfirm
-
-smoke:
-	QT_QPA_PLATFORM=offscreen $(PY) -m pytest tests/test_smoke.py -v
+	ruff check jungle tests tools || true
 
 clean:
 	rm -rf build dist __pycache__ .pytest_cache htmlcov .coverage

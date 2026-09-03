@@ -94,6 +94,10 @@ def can_capture_full(board, from_r, from_c, to_r, to_c) -> bool:
             return False
         # rat vs rat in water: rank equal -> allowed
         return True
+    # A swimming rat can only take the enemy swimming rat (handled above);
+    # it cannot capture anything ashore and must come out of the water first.
+    if att_pt == PieceType.RAT and is_river(from_r, from_c):
+        return False
     # If defender rat on land, or other defender, normal check with effective ranks
     # Note: att_rank_eff vs def_rank
     # For Rat vs Elephant already handled; for other, use effective ranks

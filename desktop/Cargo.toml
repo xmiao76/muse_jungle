@@ -1,0 +1,20 @@
+[package]
+name = "jungle-desktop"
+version = "0.1.0"
+edition = "2021"
+
+# First Windows build: run `cargo generate-lockfile` (or any build) and
+# COMMIT the resulting Cargo.lock — that file pins every version.
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = [] }
+serde_json = "1"
+jungle-engine = { path = "../engine" }
+jungle-bridge = { path = "../bridge" }
+
+[features]
+default = ["custom-protocol"]
+custom-protocol = ["tauri/custom-protocol"]

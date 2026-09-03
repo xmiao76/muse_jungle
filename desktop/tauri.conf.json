@@ -1,0 +1,30 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "Jungle",
+  "version": "0.1.0",
+  "identifier": "com.jungle.doushouqi",
+  "build": {
+    "frontendDist": "../ui",
+    "devUrl": "../ui/index.html",
+    "beforeDevCommand": "",
+    "beforeBuildCommand": ""
+  },
+  "app": {
+    "windows": [
+      {
+        "title": "Jungle — Dou Shou Qi",
+        "width": 1100,
+        "height": 760,
+        "minWidth": 720,
+        "minHeight": 600,
+        "resizable": true
+      }
+    ]
+  },
+  "bundle": {
+    "active": true,
+    "targets": ["nsis"],
+    "icon": ["../assets/icon/app.ico", "../assets/icon/app.png"],
+    "category": "Game"
+  }
+}

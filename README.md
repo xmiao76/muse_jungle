@@ -1,22 +1,79 @@
-# Jungle — Dou Shou Qi (Windows Desktop)
+# Jungle — Dou Shou Qi (shared engine: browser + desktop)
 
-Human vs AI Jungle (Dou Shou Qi) board game — polished Windows desktop app with GUI and built-in AI.
+Human vs AI Jungle (Dou Shou Qi): one Rust engine plus one web UI, playable
+as a static browser game (local or Cloudflare Pages) and — via the Tauri
+shell in `desktop/` — as a native desktop app. The legacy Python desktop app
+was removed; the Python tree remains as the rules/AI oracle and parity
+harness for engine tuning (see `STRENGTH.md`).
 
 ## Model & Code Agent Statement
 
 Built with **Muse Spark** via **Muse Code** (CLI) — Meta's agentic coding assistant (`muse` / `tbh`).  
 All engine, AI, and GUI source is newly written for this application per the task requirements.
 
+## Shared Codebase: Desktop + Web From One Core
+
+The game logic lives once, in Rust, and ships in two targets with the same
+vanilla-JS UI (`ui/`) — no rule logic in JS, identical behavior by
+construction:
+
+```
+engine/   rules, movegen, search, eval (perft/corpus-locked)
+bridge/   sessions + JSON-RPC dispatcher + C ABI (jungle_rpc / alloc / free)
+desktop/  Tauri shell (native speed) + host.rs session views, tested anywhere
+ui/js/    shared UI: main, renderer, client, wasm/worker transports
+public/   built static site (gitignored) — this dir alone goes to Pages
+```
+
+```bash
+# Rust core (needs RUSTC set where cargo cannot spawn cc; see tools/build_rust.sh)
+sh tools/build_rust.sh            # engine + bridge + host tests
+# WebAssembly engine (needs RUST_LLD; module is import-gated to env.jungle_now_ms)
+sh tools/build_wasm.sh            # -> target/hand/wasm/jungle_engine.wasm
+# Static site
+sh tools/build_web.sh             # -> public/ (index, js/, wasm)
+# JS tests (wasm.test.mjs uses the built module; skips when absent)
+node --test tests/js/*.test.mjs
+# Python oracle (legacy app + parity harness)
+QT_QPA_PLATFORM=offscreen python -m pytest -q
+```
+
+The browser app runs the engine in a Web Worker (`ui/js/worker.js`) over
+`postMessage`; the main thread only renders. Desktop (`desktop/BUILD.md`)
+hosts the same UI over Tauri IPC.
+
+### Web Deploy (Cloudflare Pages, free tier, static only)
+
+Pages project name and URL derive from `model_base_name = muse`
+(see `prompt_template.md`): `{model_base_name}-jungle` → project
+**muse-jungle**, served at `https://muse-jungle.pages.dev`
+(lowercase hyphenated — DNS subdomains cannot contain underscores).
+
+```bash
+sh tools/build_wasm.sh && sh tools/build_web.sh
+npx wrangler pages deploy public --project-name muse-jungle
+```
+
+Then verify the public URL in a browser: engine loads (menu appears),
+one full game segment completes, assets return 200. No Functions, no paid
+features, no secrets in the repo.
+
 ## Quick Start (Windows)
 
-Double-click `release/Jungle.exe` — no Python required, no installer.
+Double-click `packaging\run_web_local.bat` — it serves the built site
+(`public/`, same bytes Pages deploys) and opens
+**http://localhost:8000/** in your browser. No installer; Blue (bottom)
+is you and moves first.
 
-If SmartScreen warns "Windows protected your PC", click **More info → Run anyway** (unsigned build).
+To rebuild the site from the latest code: `sh tools/build_wasm.sh`
+(needs `RUSTC`/`RUST_LLD` where cargo cannot spawn toolchains — see the
+script header), then `sh tools/build_web.sh`.
 
 ### System Requirements
-- Windows 10/11, 64-bit
-- 2 GB RAM, ~90 MB disk for the unpacked one-file exe (first launch slower while unpacking to temp)
-- Display: tested at 100%, 125%, 150%, 200% scaling; 1280×720 to 2560×1440; 16:9, 16:10
+- Windows 10/11, 64-bit, any modern browser (Chrome/Edge/Firefox/Safari)
+- Display: board fills its column up to ~112px squares at 1080p; verified
+  click mapping at CSS-scaled sizes; 1280×720 to 2560×1440
+- Native desktop packaging goes through Tauri — see `desktop/BUILD.md`
 
 ## Gameplay
 
@@ -35,17 +92,18 @@ An alternative win is capturing all opponent pieces (no legal moves).
 
 ## Controls
 
-- **New Game…** — dialog to choose **Human first** or **AI first**, AI difficulty (easy/medium/hard), and optional **AI vs AI demo**.
-- **Flip Board** — rotates the visual board 180° for display only; does not change game state, side to move, or move history. Composes correctly with the first-player chooser.
+- **Menu** — choose AI difficulty (easy/medium/hard), who plays Blue first
+  (you, by default), and optional **AI vs AI watch game**.
+- **Flip Board** — rotates the visual board 180° for display only; does not change game state, side to move, or move history.
 - **Board interaction:**
-  - Click your piece → gold highlight + green dots for legal moves (red ring for captures, tiny jump arrow for lion/tiger jumps).
+  - Click your piece → corner brackets + dots for quiet moves (red-ringed captures).
   - Click a dot/ring to move. Right-click or clicking the same piece again cancels selection.
   - Last move highlighted in gold; hover shows subtle light.
-- **Status bar:** shows whose turn (Human / AI), piece counts, and thinking indicator.
-- **Win/Loss banner** + dialog on game end; **New Game** to restart.
+- **Side panel:** shows whose turn (with a color chip), piece counts, move list, captured tray, and thinking indicator.
+- **End dialog** on game end; **Rematch** to restart.
 
 ### AI vs AI
-Enable in New Game dialog or via the checkbox. AI plays both sides with a short pause between moves. You can stop it with **New Game** or by toggling the checkbox off. The board remains responsive.
+Enable via the menu checkbox. AI plays both sides with a short pause between moves. Back to the menu cancels it.
 
 ## Developer — Build, Run, Test
 
@@ -53,87 +111,60 @@ Enable in New Game dialog or via the checkbox. AI plays both sides with a short 
 # clone
 git clone <repo> && cd muse_mc_jungle
 
-# env (Windows: .venv\Scripts\activate, WSL/Linux: source .venv/bin/activate)
+# Python oracle env (rules/AI reference + parity harnesses)
 python -m venv .venv
-# Windows
-.venv\Scripts\activate
-# WSL/Linux
-source .venv/bin/activate
+# Windows: .venv\Scripts\activate | WSL/Linux: source .venv/bin/activate
+pip install -r requirements-dev.txt  # pytest, pytest-cov, ruff
 
-pip install -r requirements.txt
-pip install -r requirements-dev.txt  # pytest, pytest-qt, pyinstaller, ruff, pillow
-
-# run dev (needs Python + PySide6)
-python -m jungle
-# or
-make run
+# Rust core (sandbox: export RUST_BUILD=manual and RUSTC; dev machines: cargo)
+sh tools/build_rust.sh            # engine + bridge + host tests
+sh tools/build_wasm.sh            # engine module -> target/hand/wasm/
+sh tools/build_web.sh             # static site -> public/
 
 # tests
-pytest -q                                 # engine + AI (headless)
-QT_QPA_PLATFORM=offscreen pytest -v       # including GUI logic
-pytest --cov=jungle --cov-report=term-missing
-
-# lint
-ruff check jungle tests
-
-# smoke (AI vs AI 20 plies, no GUI)
-python -m jungle --smoke
+python -m pytest -q               # oracle: rules, AI, parity (no GUI left)
+node --test tests/js/*.test.mjs  # UI, worker protocol, wasm contract
+make test                         # == pytest -q
+make lint                         # ruff over jungle, tests, tools
 ```
 
-### Packaging (Windows .exe)
+Strength tuning has its own loop and log: baseline Elo block, one
+candidate at a time, `tools/ab.py` A/B harness — see the plan's Unit 2 and
+`STRENGTH.md`. Record every measurement there, pass or fail.
 
-The release exe must be built **on Windows** (or `windows-latest` CI). Building on Linux/WSL produces a Linux ELF, not a Windows PE.
+### Desktop packaging
 
-**On Windows (PowerShell or CMD):**
-
-```powershell
-.venv\Scripts\activate
-pip install -r requirements.txt -r requirements-dev.txt
-pyinstaller packaging/jungle.spec --noconfirm
-copy dist\Jungle.exe release\Jungle.exe
-copy README.md release\README.md
-# test the packaged exe (no Python needed)
-.\release\Jungle.exe --smoke   # headless AI check, exits 0 on success
-.\release\Jungle.exe           # GUI smoke
-```
-
-**On WSL/Linux (for smoke only):**
-
-```bash
-source .venv/bin/activate
-pyinstaller packaging/jungle.spec --noconfirm  # produces dist/Jungle (ELF)
-# smoke via python, not exe
-python -m jungle --smoke
-```
-
-A `release/` folder with `Jungle.exe` + `README.md` is the deliverable. The exe is `windowed` (no console), ~50–90 MB for the one-file bundle.
+The legacy PyInstaller pipeline is removed. Native packaging goes through
+the Tauri shell — see `desktop/BUILD.md` (Windows build with `tauri-cli`;
+WebView2 ships with Windows 10/11).
 
 ### DPI / Scaling / Resizing
 
-- Qt High-DPI is enabled (`PassThrough` rounding). Pieces and board are drawn vectorially and scale with `devicePixelRatioF`; the board keeps a 7:9 aspect and centers with padding.
-- Tested at 100%, 125%, 150%, 200% on Windows and at 1280×720, 1920×1080, 2560×1440. If text looks small at high DPI, increase Windows Display Scale rather than just resizing the window.
+- The board is canvas-vector art scaled by `devicePixelRatio`; the backing
+  store matches the displayed size, so it stays crisp and clicks map 1:1.
+- Tested at 1280×720, 1920×1080, 2560×1440. If pieces look small, widen the
+  window — the board fills its column.
 
 ## Troubleshooting
 
-- **Launch fails / missing VCRUNTIME140.dll:** Install Microsoft Visual C++ Redistributable.
-- **Antivirus flag:** One-file exe unpacks to temp; some AVs flag it. Allow-list `Jungle.exe` or use the onedir build (`pyinstaller --onedir`) if provided.
-- **Slow AI on old hardware:** Set difficulty to Easy (depth 2, 0.5 s) in New Game dialog.
-- **Board looks clipped after resize:** Drag to minimum 720×600; the board enforces a minimum size and scroll is not needed — resize larger.
+- **Clicks do nothing:** hard-refresh (Ctrl+F5) to drop a stale cached worker,
+  or open `diag.html` next to the game page for a self-test.
+- **Engine failed to load:** the menu now says why (usually the wasm file
+  missing from `public/js/` — rerun `tools/build_web.sh`).
+- **Slow AI on old hardware:** set difficulty to Easy in the menu.
 
 ## Project Layout
 
 ```
-jungle/
-  engine/  board.py pieces.py move.py rules.py game.py
-  ai/      evaluator.py search.py ai_player.py
-  gui/     main_window.py board_widget.py assets.py theme.py
-  utils/   coords.py
-  app.py  __main__.py  config.py
-tests/    test_board.py test_rules.py test_river_jump.py ...
-packaging/jungle.spec
-assets/icon/app.ico
-docs/RULES.md
-release/  Jungle.exe  README.md
+engine/ bridge/ desktop/   shared Rust core + Tauri shell (the game)
+ui/     shared vanilla-JS UI + worker/wasm transports
+tools/  build_rust.sh build_wasm.sh build_web.sh, match.py ab.py agree.py golden.py
+tests/js/  UI, worker-protocol, wasm-contract tests
+public/ built site (gitignored; Pages deploys this dir only)
+jungle/    rules/AI oracle (engine/, ai/, utils/) + parity tests (no GUI left)
+tests/     test_board.py test_rules.py test_perft.py test_golden.py ...
+assets/icon/app.ico   app icon (Tauri shell)
+docs/RULES.md         locked rules interpretations
 ```
 
 ## Notes
@@ -145,4 +176,4 @@ release/  Jungle.exe  README.md
 
 ## License
 
-Source is newly written for this task; third-party libraries (PySide6, pip packages) retain their own licenses.
+Source is newly written for this task; third-party packages retain their own licenses.

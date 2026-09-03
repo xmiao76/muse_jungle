@@ -1,0 +1,13 @@
+[package]
+name = "jungle-bridge"
+version = "0.1.0"
+edition = "2021"
+
+[lib]
+name = "jungle_bridge"
+# rlib for native hosts/tests; cdylib so the wasm module root links the
+# whole bridge+engine tree into one jungle_bridge.wasm.
+crate-type = ["rlib", "cdylib"]
+
+[dependencies]
+jungle-engine = { path = "../engine" }

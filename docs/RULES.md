@@ -22,41 +22,36 @@ variant you expected, the code is correct per this document.
   - Land columns: 0 and 6 are always land; column 3 is the single land column between rivers.
   - Rivers are labeled "river" / 小河.
 
-## Initial Placement (pictures on board)
+## Initial Placement (normative: `jungle/engine/board.py:INITIAL_POSITIONS`)
 
-Placement is **rotationally symmetric (180°)** so that each player's pieces
-face the opponent's corresponding rank.
+Placement is **rotationally symmetric (180°)**: `(r,c) → (8-r, 6-c)` maps every
+TOP piece to its BOTTOM mirror. Rat faces Elephant on the same file
+north-south, and the layout matches the typical inexpensive Jungle set shown on
+Wikipedia. The table below is copied from the code; the code wins on any
+discrepancy.
 
-Black at top (rows 0..2), White at bottom (rows 6..8, mirrored as `White = (8 - r, 6 - c)` of Black):
-
-Black (row, col):
+TOP (rows 0..2):
 - Lion (7)      at (0,0)
-- Tiger (6)     at (6,0)   ← with Lion, "at right hand" for each player holds after rotation
+- Tiger (6)     at (0,6)
 - Dog (3)       at (1,1)
-- Cat (2)       at (5,1)
-- Rat (1)       at (0,2)   (faces White Elephant at (0,6))
+- Cat (2)       at (1,5)
+- Rat (1)       at (2,0)   (faces BOTTOM Elephant at (6,0))
 - Leopard (5)   at (2,2)
-- Wolf (4)      at (4,2)
-- Elephant (8)  at (6,2)   (faces White Rat at (6,6))
+- Wolf (4)      at (2,4)
+- Elephant (8)  at (2,6)   (faces BOTTOM Rat at (6,6))
 
-White mirrors:
-- Lion          at (8,6)
-- Tiger         at (8,0)  ← actually (8 - 0, 6 - 6?) Check rotation: (0,0)->(8,6), (6,0)->(2? wait 6->0?) Let's define precisely:
-  Using 7 cols (0..6) centre col 3, rotation 180°: (r,c) → (8-r, 6-c)
-  So Black (0,0) → White (8,6), Black (6,0) → White (2,6)? That maps Tiger to (2,6) not (8,0).
-  We instead use the documented table directly (authoritative) rather than formula:
-
-White (mirrored 180°: (r,c) → (8-r, 6-c)):
-- Lion      at (8,6)   ← Black (0,0) → (8,6)
-- Tiger     at (2,6)?? Let's state normatively:
-We lock the exact table used by code in `jungle/engine/board.py:INITIAL_POSITIONS`.
-See that file for the 16 squares; both sides are rotationally symmetric.
-The table above in code is normative; this document describes intent:
-Rat faces Elephant on the same file north-south, Lion is at the player's right hand,
-and the layout matches the typical inexpensive Jungle set shown on Wikipedia.
+BOTTOM (rows 6..8, mirror of TOP):
+- Elephant (8)  at (6,0)
+- Wolf (4)      at (6,2)
+- Leopard (5)   at (6,4)
+- Rat (1)       at (6,6)
+- Cat (2)       at (7,1)
+- Dog (3)       at (7,5)
+- Tiger (6)     at (8,0)
+- Lion (7)      at (8,6)
 
 If your board's printed pictures differ left↔right, the game is still
-isomorphic — the file merely documents which squares the code uses.
+isomorphic — this file merely documents which squares the code uses.
 
 ## Movement
 
@@ -84,7 +79,8 @@ the river to the land square on the other side.
 - May capture if `rank_attacker >= rank_defender` on land/trap, with exceptions:
   - **Rat captures Elephant:** allowed **only** when Rat is on **land** (not water) regardless of Elephant's location. If Rat is in water, it cannot capture Elephant.
   - **Elephant cannot capture Rat** under any circumstance (even if Rat is on a trap and rank 0 — we treat this as a variant; see Trap note below for trapped Rat).
-  - **Rat in water is invulnerable:** only a Rat (in water or land? — we implement: only a **Rat in water** can capture a Rat in water; a Rat on land cannot capture a Rat in water, and no other piece can capture a Rat in water). This matches wiki: "A rat in the water is invulnerable to capture by any piece on land. (Therefore, a rat in the water can only be killed by another rat in the water.)"
+  - **Rat in water is invulnerable:** only a **Rat in water** can capture a Rat in water; a Rat on land cannot capture a Rat in water, and no other piece can capture a Rat in water. This matches wiki: "A rat in the water is invulnerable to capture by any piece on land. (Therefore, a rat in the water can only be killed by another rat in the water.)"
+  - **Swimming rat cannot capture ashore (fixed defect, knownIssue.txt):** a Rat in water can only capture the enemy swimming Rat; it cannot capture any piece on land and must come ashore first. Both engines previously allowed water→land rat captures via the rank fallback (`att_rank_eff >= def_rank`); fixed in `can_capture_full` on both sides with unit tests each way plus the water-vs-water positive control.
 - **Trap rank:** A piece occupying an **opponent's trap** has effective rank **0** for defense (it can be captured by any piece) but retains its own attacking rank if it moves to capture. When it leaves the trap its rank returns to normal. Being on own trap does not change rank.
 - **Elephant vs trapped Rat:** In this implementation, a trapped Rat (rank 0 on opponent trap) **can** be captured by Elephant (since rank 0 < 8). This is the most common modern interpretation; the alternative (Elephant never captures Rat even if trapped) is not used. If tournament rules require the alternative, it is a one-line change in `rules.can_capture`.
 
@@ -92,7 +88,7 @@ the river to the land square on the other side.
 
 - **Den win:** Move any own piece into opponent's den → win immediately, even if that piece is moving out of a trap or via a jump.
 - **Elimination win:** If opponent has no legal moves on their turn (all pieces blocked or captured), that player loses and the player who just moved wins. Equivalent to capturing all opponent pieces.
-- No other win condition. No draw by repetition in v1.
+- **No-capture draw (new-engine rule):** 100 plies (50 full moves) without any capture is a draw. The Python v1 oracle has no draw rule; this rule is required by the project template and lives in the game layer (`since_capture` clock), not in move generation — perft and the golden corpus are unaffected by it. No other win condition. No draw by repetition claim beyond this rule.
 
 ## Variations NOT used
 

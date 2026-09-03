@@ -1,4 +1,4 @@
-name: Build Jungle Windows exe
+name: Shared core + web UI
 
 on:
   push:
@@ -6,46 +6,43 @@ on:
   workflow_dispatch:
 
 jobs:
-  build-windows:
-    runs-on: windows-latest
+  test-shared:
+    # The shared Rust core + web UI that ships in BOTH the desktop shell and
+    # the Pages site. No workspace root exists, so test each crate by dir.
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
-      - name: Set up Python 3.11
+      - name: Set up Rust stable + wasm target
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown
+      - name: Set up Node 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Rust tests (engine)
+        run: cargo test --release --manifest-path engine/Cargo.toml
+      - name: Rust tests (bridge incl. RPC contract)
+        run: cargo test --release --manifest-path bridge/Cargo.toml
+      - name: JS tests (UI, worker protocol)
+        run: node --test tests/js/*.test.mjs
+      - name: Set up Python 3.11 (oracle + harnesses)
         uses: actions/setup-python@v5
         with:
           python-version: "3.11"
-      - name: Install dependencies
+      - name: Python oracle tests
         run: |
           python -m pip install --upgrade pip
-          pip install -r requirements.txt
           pip install -r requirements-dev.txt
-          pip install pillow
-      - name: Run tests (engine + AI)
+          python -m pytest -q
+      - name: Build wasm engine + static site (Ubuntu only)
+        if: matrix.os == 'ubuntu-latest'
         run: |
-          python -m pytest tests/test_board.py tests/test_rules.py tests/test_river_jump.py tests/test_coords_flip.py tests/test_traps_den.py tests/test_game_flow.py tests/test_ai_search.py tests/test_evaluator.py -v
-      - name: Run GUI logic tests (offscreen)
-        run: |
-          $env:QT_QPA_PLATFORM="offscreen"
-          python -m pytest tests/test_gui_logic.py -v
-      - name: Build exe with PyInstaller
-        run: |
-          python -m PyInstaller packaging/jungle.spec --noconfirm
-          dir dist
-          copy dist\Jungle.exe release\Jungle.exe
-          copy README.md release\README.md
-          dir release
-      - name: Smoke test packaged exe
-        run: |
-          .\release\Jungle.exe --smoke
-      - name: Upload artifact
-        uses: actions/upload-artifact@v4
-        with:
-          name: Jungle-Windows
-          path: |
-            release/Jungle.exe
-            release/README.md
-            dist/Jungle.exe
-      - name: Show file info
-        run: |
-          file release/Jungle.exe
-          dir release
+          sh tools/build_wasm.sh
+          sh tools/build_web.sh
+      - name: Wasm contract tests against the real module (Ubuntu only)
+        if: matrix.os == 'ubuntu-latest'
+        run: node --test tests/js/wasm.test.mjs

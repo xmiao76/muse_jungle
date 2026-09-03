@@ -1,0 +1,46 @@
+// Entry point for real hosts (desktop shell, static server).
+// Wires the app to the live DOM/canvas; the transport is host-provided:
+// desktop replaces this file's transport with the shell binding,
+// web replaces it with the worker client (Phase 4).
+import { createApp } from "./main.js";
+import { Sfx } from "./audio.js";
+
+const canvas = document.getElementById("board");
+const app = createApp({
+  doc: document,
+  canvas,
+  ctx: canvas.getContext("2d"),
+  transport: window.__jungleTransport,
+  sfx: new Sfx({
+    ctxFactory: () =>
+      new (window.AudioContext || window.webkitAudioContext)(),
+    storage: window.localStorage,
+  }),
+  raf: (cb) => requestAnimationFrame(cb),
+  now: () => performance.now(),
+  timer: (fn, ms) => setTimeout(fn, ms),
+  matchMedia: (q) => window.matchMedia(q),
+});
+
+function fit() {
+  const dpr = window.devicePixelRatio || 1;
+  // Size the backing store to the displayed column width (not the window):
+  // that is what removes the old half-size shrink. While the game screen is
+  // hidden the column measures 0 and we fall back to window math.
+  const col = document.getElementById("board-col");
+  const colW = col ? col.clientWidth : 0;
+  const wide = window.innerWidth > 760;
+  const vw = Math.max(320, colW > 100 ? colW : window.innerWidth - (wide ? 268 : 0) - 48);
+  const vh = Math.max(320, window.innerHeight - 48);
+  app.resize(vw, vh, dpr);
+}
+
+window.addEventListener("resize", fit);
+if (typeof ResizeObserver !== "undefined") {
+  // Refit when the game screen appears (column goes 0 → full width).
+  const col = document.getElementById("board-col");
+  if (col) new ResizeObserver(() => fit()).observe(col);
+}
+app.boot().then(fit).catch((err) => {
+  document.getElementById("menu-info").textContent = `Startup failed: ${err}`;
+});

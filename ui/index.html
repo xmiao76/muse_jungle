@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Jungle — Dou Shou Qi</title>
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<main id="app">
+  <section id="screen-menu" class="screen">
+    <div class="menu-card">
+      <h1>Jungle</h1>
+      <p class="subtitle">Dou Shou Qi — the game of animals</p>
+      <div class="setup">
+        <label>AI strength
+          <select id="setup-difficulty">
+            <option value="easy">Easy</option>
+            <option value="medium" selected>Medium</option>
+            <option value="hard">Hard</option>
+          </select>
+        </label>
+        <label>Who plays Blue (moves first)?
+          <select id="setup-first">
+            <option value="human" selected>You</option>
+            <option value="ai">AI</option>
+          </select>
+        </label>
+        <label class="row"><input type="checkbox" id="setup-aivai"> Watch AI vs AI</label>
+      </div>
+      <div class="menu-buttons">
+        <button id="btn-start" class="primary">Start game</button>
+        <button id="btn-help">How to play</button>
+      </div>
+      <p id="menu-info" class="info">Loading engine…</p>
+    </div>
+  </section>
+
+  <section id="screen-game" class="screen" hidden>
+    <div id="game-wrap">
+      <div id="board-col">
+        <canvas id="board" width="800" height="600"></canvas>
+      </div>
+      <aside id="side-panel">
+        <div id="turn-label">Blue to move</div>
+        <div id="thinking" hidden>AI is thinking…</div>
+        <div id="status-counts"></div>
+        <div class="panel-row">
+          <button id="btn-undo">Undo</button>
+          <button id="btn-flip">Flip board</button>
+          <button id="btn-mute">Mute</button>
+          <button id="btn-menu2">Menu</button>
+        </div>
+        <h2>Moves</h2>
+        <div id="move-list"></div>
+        <h2>Captured</h2>
+        <div id="captured-tray"></div>
+      </aside>
+    </div>
+  </section>
+
+  <div id="overlay-help" class="overlay" hidden>
+    <div class="dialog">
+      <div id="help-body"></div>
+      <button id="btn-close-help" class="primary">Back</button>
+    </div>
+  </div>
+
+  <div id="overlay-end" class="overlay" hidden>
+    <div class="dialog">
+      <p id="end-text"></p>
+      <button id="btn-rematch" class="primary">Rematch</button>
+      <button id="btn-endmenu">Menu</button>
+    </div>
+  </div>
+</main>
+<script type="module" src="js/bootstrap.js"></script>
+</body>
+</html>
