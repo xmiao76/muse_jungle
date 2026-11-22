@@ -80,11 +80,13 @@ def can_capture_full(board, from_r, from_c, to_r, to_c) -> bool:
         if def_rank == 0:
             return True
         return False
-    # Rat vs Elephant: attacker must be on land
+    # Rat vs Elephant: attacker must be on land, and (canonical v1) only an
+    # *untrapped* rat takes an elephant; a trapped elephant (rank 0) is
+    # capturable by any attacker.
     if att_pt == PieceType.RAT and def_pt == PieceType.ELEPHANT:
         if is_river(from_r, from_c):
             return False
-        return True
+        return def_rank == 0 or att_rank_eff > 0
     # Rat in water invulnerability
     if def_pt == PieceType.RAT and is_river(to_r, to_c):
         # defender rat in water: only attacker rat in water can capture

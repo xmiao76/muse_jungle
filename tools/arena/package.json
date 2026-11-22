@@ -1,0 +1,9 @@
+{
+  "name": "jungle-arena-tools",
+  "private": true,
+  "type": "module",
+  "description": "Dev-only Arena admission tooling (jco transpilation). The game build itself is dependency-free.",
+  "dependencies": {
+    "@bytecodealliance/jco-transpile": "0.24.0"
+  }
+}

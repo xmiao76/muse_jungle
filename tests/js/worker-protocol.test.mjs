@@ -3,7 +3,7 @@
 // through a loopback fake worker.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { createMessageHandler } from "../../ui/js/worker-handler.js";
+import { createMessageHandler, createWorkerDispatcher } from "../../ui/js/worker-handler.js";
 import { createWorkerTransport } from "../../ui/js/worker-client.js";
 
 function stubTransport() {
@@ -59,6 +59,53 @@ function loopbackPair(handler) {
   };
   return worker;
 }
+
+test("client pre-seeds engine bytes before the first RPC", async () => {
+  const stub = stubTransport();
+  let gotSeed = "unset";
+  const worker = loopbackPair(createMessageHandler(async (seedBytes) => {
+    gotSeed = seedBytes;
+    return stub;
+  }));
+  const bytes = new Uint8Array([0, 97, 115, 109, 9, 9]);
+  const t = createWorkerTransport(worker, { engineBytes: bytes });
+  const res = await t.invoke("info", {});
+  assert.deepEqual(res, { echo: ["info", {}] });
+  assert.deepEqual([...gotSeed], [...bytes]);
+  // The caller's buffer was not transferred away (client sends a copy).
+  assert.equal(bytes.length, 6);
+});
+
+test("client rejects pending calls when the worker errors", async () => {
+  const listeners = new Map();
+  const worker = {
+    addEventListener(type, fn) {
+      (listeners.get(type) || listeners.set(type, []).get(type)).push(fn);
+    },
+    postMessage() {},
+  };
+  const t = createWorkerTransport(worker);
+  const pending = t.invoke("status", {});
+  for (const fn of listeners.get("error") || []) fn({ message: "boom" });
+  await assert.rejects(pending, /boom/);
+  await assert.rejects(() => t.invoke("status", {}), /boom/);
+});
+
+test("worker dispatcher converts setup failure to an RPC error and retries", async () => {
+  let attempts = 0;
+  const dispatch = createWorkerDispatcher(async () => {
+    attempts++;
+    if (attempts === 1) throw new Error("setup kaboom");
+    return createMessageHandler(async () => stubTransport());
+  });
+  assert.deepEqual(await dispatch({ id: 7, method: "status", params: {} }), {
+    id: 7, ok: false, error: "setup kaboom",
+  });
+  assert.deepEqual(await dispatch({ id: 8, method: "status", params: {} }), {
+    id: 8, ok: true, value: { echo: ["status", {}] },
+  });
+  assert.equal(attempts, 2);
+});
 
 test("client + handler round-trip through a loopback worker", async () => {
   const stub = stubTransport();

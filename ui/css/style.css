@@ -134,6 +134,12 @@ button:disabled {
   opacity: 0.8;
 }
 
+#menu-info,
+#arena-info {
+  white-space: pre-line;
+  word-break: break-all;
+}
+
 #game-wrap {
   display: flex;
   gap: 16px;

@@ -31,6 +31,31 @@ pub enum Piece {
 }
 
 impl Piece {
+    pub fn from_rank(rank: u8) -> Option<Piece> {
+        match rank {
+            1 => Some(Piece::Rat),
+            2 => Some(Piece::Cat),
+            3 => Some(Piece::Dog),
+            4 => Some(Piece::Wolf),
+            5 => Some(Piece::Leopard),
+            6 => Some(Piece::Tiger),
+            7 => Some(Piece::Lion),
+            8 => Some(Piece::Elephant),
+            _ => None,
+        }
+    }
+    pub fn all_low_to_high() -> [Piece; 8] {
+        [
+            Piece::Rat,
+            Piece::Cat,
+            Piece::Dog,
+            Piece::Wolf,
+            Piece::Leopard,
+            Piece::Tiger,
+            Piece::Lion,
+            Piece::Elephant,
+        ]
+    }
     pub fn rank(self) -> i32 {
         self as i32
     }
@@ -132,7 +157,16 @@ pub struct Move {
     pub jump: bool,
 }
 
+/// Wire square index: `row * 7 + col`, origin top-left (0..=62).
+pub fn square_index(r: i32, c: i32) -> u8 {
+    (r * COLS + c) as u8
+}
+
 impl Move {
+    /// `(src, dst)` in wire square numbering.
+    pub fn src_dst(self) -> (u8, u8) {
+        (square_index(self.fr, self.fc), square_index(self.tr, self.tc))
+    }
     pub fn encode(self) -> String {
         format!(
             "{},{}-{},{}:{}:{}:{}",
@@ -194,7 +228,9 @@ fn can_capture_full(board: &Board, fr: i32, fc: i32, tr: i32, tc: i32) -> bool {
         if is_river(fr, fc) {
             return false;
         }
-        return true;
+        // Canonical v1: only an *untrapped* rat takes an elephant. A trapped
+        // elephant (effective rank 0) is capturable by any attacker.
+        return def_rank == 0 || att_rank_eff > 0;
     }
     if def_pt == Piece::Rat && is_river(tr, tc) {
         if att_pt != Piece::Rat {
@@ -416,6 +452,14 @@ pub fn gen_moves(state: &State) -> Vec<Move> {
             }
         }
     }
+    moves
+}
+
+/// Legal moves sorted numerically by `(src, dst)` — the Arena wire order.
+/// `gen_moves` scan order is unchanged (search/corpus depend on it).
+pub fn gen_moves_sorted(state: &State) -> Vec<Move> {
+    let mut moves = gen_moves(state);
+    moves.sort_by_key(|m| m.src_dst());
     moves
 }
 

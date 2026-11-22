@@ -65,48 +65,48 @@ test("full game flow: select, move, AI reply, capture, undo, flip, mute", async 
   await tick();
   const { app: A, S } = { app: h.app, S: h.app.S };
   assert.equal(h.els["screen-game"].hidden, false);
-  assert.equal(S.sideToMove, "TOP");
-  assert.equal(S.humanSide, "TOP");
-  assert.equal(S.flip, true); // Blue sits at the bottom by default
+  assert.equal(S.sideToMove, "BOTTOM"); // Red always opens
+  assert.equal(S.humanSide, "BOTTOM"); // "human first" = human plays Red
+  assert.equal(S.flip, false); // Red is already at the bottom
   assert.equal(S.board.filter(Boolean).length, 16);
-  assert.match(h.els["turn-label"].textContent, /Blue \(you\) to move/);
+  assert.match(h.els["turn-label"].textContent, /Red \(you\) to move/);
 
-  // Select rat at (2,0), play 2,0-3,0.
-  h.mock.forMap["2,0"] = [mk(2, 0, 3, 0, "RAT", "TOP"), mk(2, 0, 1, 0, "RAT", "TOP")];
-  await A.onSquare(2, 0);
-  assert.deepEqual(S.selected, { r: 2, c: 0 });
+  // Select rat at (6,6), play 6,6-5,6.
+  h.mock.forMap["6,6"] = [mk(6, 6, 5, 6, "RAT", "BOTTOM"), mk(6, 6, 7, 6, "RAT", "BOTTOM")];
+  await A.onSquare(6, 6);
+  assert.deepEqual(S.selected, { r: 6, c: 6 });
   assert.equal(S.hints.length, 2);
-  h.mock.aiScript.push({ move: mk(6, 6, 5, 6, "RAT", "BOTTOM") });
-  await A.onSquare(3, 0);
+  h.mock.aiScript.push({ move: mk(2, 0, 3, 0, "RAT", "TOP") });
+  await A.onSquare(5, 6);
   await tick();
   assert.equal(S.history.length, 2); // human + AI reply
-  assert.equal(S.sideToMove, "TOP");
+  assert.equal(S.sideToMove, "BOTTOM");
   assert.equal(S.thinking, false);
-  assert.match(h.els["move-list"].innerHTML, /2,0-3,0:RAT:0:0/);
+  assert.match(h.els["move-list"].innerHTML, /6,6-5,6:RAT:0:0/);
 
   // Undo returns to a fresh human turn.
   await h.click("btn-undo");
   await tick();
   assert.equal(S.history.length, 0);
-  assert.equal(S.sideToMove, "TOP");
+  assert.equal(S.sideToMove, "BOTTOM");
 
   // Rematch, then a 10-ply script ending in an AI capture of our rat.
   await h.click("btn-rematch");
   await tick();
   assert.equal(S.history.length, 0);
   const H = [
-    ["2,0", mk(2, 0, 3, 0, "RAT", "TOP")],
-    ["3,0", mk(3, 0, 4, 0, "RAT", "TOP")],
-    ["4,0", mk(4, 0, 4, 1, "RAT", "TOP")],
-    ["4,1", mk(4, 1, 4, 2, "RAT", "TOP")],
-    ["4,2", mk(4, 2, 4, 3, "RAT", "TOP")],
+    ["6,6", mk(6, 6, 5, 6, "RAT", "BOTTOM")],
+    ["5,6", mk(5, 6, 4, 6, "RAT", "BOTTOM")],
+    ["4,6", mk(4, 6, 4, 5, "RAT", "BOTTOM")],
+    ["4,5", mk(4, 5, 4, 4, "RAT", "BOTTOM")],
+    ["4,4", mk(4, 4, 4, 3, "RAT", "BOTTOM")],
   ];
   const AI = [
-    mk(6, 6, 5, 6, "RAT", "BOTTOM"),
-    mk(5, 6, 4, 6, "RAT", "BOTTOM"),
-    mk(4, 6, 4, 5, "RAT", "BOTTOM"),
-    mk(4, 5, 4, 4, "RAT", "BOTTOM"),
-    { ...mk(4, 4, 4, 3, "RAT", "BOTTOM"), capture: true },
+    mk(2, 0, 3, 0, "RAT", "TOP"),
+    mk(3, 0, 4, 0, "RAT", "TOP"),
+    mk(4, 0, 4, 1, "RAT", "TOP"),
+    mk(4, 1, 4, 2, "RAT", "TOP"),
+    { ...mk(4, 2, 4, 3, "RAT", "TOP"), capture: true },
   ];
   for (const [key, mv] of H) {
     h.mock.forMap[key] = [mv];
@@ -116,9 +116,9 @@ test("full game flow: select, move, AI reply, capture, undo, flip, mute", async 
     await tick(12);
   }
   assert.equal(S.history.length, 10);
-  assert.match(h.els["move-list"].innerHTML, /4,4-4,3:RAT:1:0/);
+  assert.match(h.els["move-list"].innerHTML, /4,2-4,3:RAT:1:0/);
   assert.match(h.els["captured-tray"].innerHTML, /RAT/);
-  assert.match(h.els["turn-label"].textContent, /Blue \(you\) to move/);
+  assert.match(h.els["turn-label"].textContent, /Red \(you\) to move/);
 
   // Render frame exercises terrain, hints, pieces, names, animation.
   h.advance(50);
@@ -132,7 +132,7 @@ test("full game flow: select, move, AI reply, capture, undo, flip, mute", async 
   // Flip is view-only: state untouched, mapping inverted through clicks.
   const before = JSON.stringify([S.sideToMove, S.history.length]);
   await h.click("btn-flip");
-  assert.equal(S.flip, false);
+  assert.equal(S.flip, true);
   assert.equal(JSON.stringify([S.sideToMove, S.history.length]), before);
   await h.pumpRaf(1300);
 
@@ -144,6 +144,40 @@ test("full game flow: select, move, AI reply, capture, undo, flip, mute", async 
   assert.equal(h.els["btn-mute"].textContent, "Mute");
 });
 
+test("transport error resync preserves history and Undo", async () => {
+  const h = buildHarness();
+  await h.app.boot();
+  h.els["setup-first"].value = "human";
+  await h.click("btn-start");
+  await tick();
+  const { app: A, S } = { app: h.app, S: h.app.S };
+  h.mock.forMap["6,6"] = [mk(6, 6, 5, 6, "RAT", "BOTTOM")];
+  h.mock.aiScript.push({ move: mk(2, 0, 3, 0, "RAT", "TOP") });
+  await A.onSquare(6, 6);
+  await A.onSquare(5, 6);
+  await tick();
+  assert.equal(S.history.length, 2);
+
+  // Next human move fails at the transport. The board resync must not
+  // discard the two plies already played or disable Undo.
+  h.mock.forMap["5,6"] = [mk(5, 6, 4, 6, "RAT", "BOTTOM")];
+  const orig = h.mock.invoke.bind(h.mock);
+  h.mock.invoke = async (m, p) => {
+    if (m === "humanMove") throw new Error("simulated transport drop");
+    return orig(m, p);
+  };
+  await A.onSquare(5, 6);
+  await A.onSquare(4, 6);
+  await tick();
+  assert.equal(S.history.length, 2);
+  assert.match(h.els.thinking.textContent, /Engine error: simulated transport drop/);
+  assert.equal(h.els["btn-undo"].disabled, false);
+  h.mock.invoke = orig;
+  await h.click("btn-undo");
+  await tick();
+  assert.equal(S.history.length, 0);
+});
+
 test("win overlay, rematch, and AI-vs-AI watch game", async () => {
   const h = buildHarness();
   await h.app.boot();
@@ -152,20 +186,20 @@ test("win overlay, rematch, and AI-vs-AI watch game", async () => {
   await tick();
 
   // Human wins on the next move (scripted terminal reply).
-  h.mock.forMap["2,6"] = [mk(2, 6, 3, 6, "ELEPHANT", "TOP")];
+  h.mock.forMap["6,0"] = [mk(6, 0, 5, 0, "ELEPHANT", "BOTTOM")];
   const orig = h.mock.invoke.bind(h.mock);
   h.mock.invoke = async (m, p) => {
     const r = await orig(m, p);
     if (m === "humanMove") {
       r.terminal = true;
-      r.winner = "TOP";
+      r.winner = "BOTTOM";
       h.mock.terminal = true;
-      h.mock.winner = "TOP";
+      h.mock.winner = "BOTTOM";
     }
     return r;
   };
-  await h.app.onSquare(2, 6);
-  await h.app.onSquare(3, 6);
+  await h.app.onSquare(6, 0);
+  await h.app.onSquare(5, 0);
   await tick();
   assert.equal(h.els["overlay-end"].hidden, false);
   assert.match(h.els["end-text"].textContent, /You win/);
@@ -175,11 +209,11 @@ test("win overlay, rematch, and AI-vs-AI watch game", async () => {
   assert.equal(h.els["overlay-end"].hidden, true);
   assert.equal(h.app.S.history.length, 0);
 
-  // AI-vs-AI: scripted 3-ply watch game ending in a Red win.
+  // AI-vs-AI: scripted 3-ply watch game (Red opens) ending in a Red win.
   h.mock.aiScript.push(
-    { move: mk(2, 0, 3, 0, "RAT", "TOP") },
     { move: mk(6, 6, 5, 6, "RAT", "BOTTOM") },
-    { move: mk(3, 0, 4, 0, "RAT", "TOP"), terminal: true, winner: "BOTTOM" },
+    { move: mk(2, 0, 3, 0, "RAT", "TOP") },
+    { move: mk(5, 6, 4, 6, "RAT", "BOTTOM"), terminal: true, winner: "BOTTOM" },
   );
   h.els["setup-aivai"].checked = true;
   await h.click("btn-start");
@@ -214,9 +248,9 @@ test("clicks map through a CSS-scaled canvas", async () => {
   assert.equal(h.canvas.style.height, "600px");
   // Display at half size: rect 400×300 over an 800×600 store (safety path).
   h.canvas.getBoundingClientRect = () => ({ left: 0, top: 0, width: 400, height: 300 });
-  h.mock.forMap["2,0"] = [mk(2, 0, 3, 0, "RAT", "TOP")];
-  // Engine (2,0), flipped view → view (6,6) → board (592,428) → display half.
+  h.mock.forMap["6,6"] = [mk(6, 6, 5, 6, "RAT", "BOTTOM")];
+  // Engine (6,6), unflipped view (6,6) → board (592,428) → display half.
   await h.canvas.fire("click", { clientX: 296, clientY: 214 });
-  assert.deepEqual(h.app.S.selected, { r: 2, c: 0 });
+  assert.deepEqual(h.app.S.selected, { r: 6, c: 6 });
   assert.equal(h.app.S.hints.length, 1);
 });

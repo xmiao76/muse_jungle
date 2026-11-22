@@ -1,0 +1,2 @@
+df6805aee70d3c6028ec82589ad1827307c01b1bed9accbea53b627a23af1b94 *jungle-muse-1.0.0.wasm
+6547db8173cd4926e961aa7a289e23500fcfefb02a0036aa05330cdfcfaa684f *index.html

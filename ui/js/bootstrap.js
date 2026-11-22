@@ -6,6 +6,15 @@ import { createApp } from "./main.js";
 import { Sfx } from "./audio.js";
 
 const canvas = document.getElementById("board");
+// Accessing localStorage itself can throw (file://, private mode); the Sfx
+// class only guards calls on the store, so resolve it defensively here.
+function safeStorage() {
+  try {
+    return window.localStorage;
+  } catch {
+    return null;
+  }
+}
 const app = createApp({
   doc: document,
   canvas,
@@ -14,7 +23,7 @@ const app = createApp({
   sfx: new Sfx({
     ctxFactory: () =>
       new (window.AudioContext || window.webkitAudioContext)(),
-    storage: window.localStorage,
+    storage: safeStorage(),
   }),
   raf: (cb) => requestAnimationFrame(cb),
   now: () => performance.now(),

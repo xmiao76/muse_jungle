@@ -4,6 +4,42 @@
 //! they are identical on every run and platform — no RNG state, no seed file.
 
 use crate::movegen::{Board, Side, COLS, ROWS};
+use std::collections::HashMap;
+use std::hash::{BuildHasherDefault, Hasher};
+
+/// Fixed (non-randomized) hasher for search tables. `HashMap`'s default
+/// RandomState would need OS randomness, which the Arena component must not
+/// touch; this hasher is identical on every instance and platform.
+#[derive(Default)]
+pub struct FixedHasher(u64);
+
+impl Hasher for FixedHasher {
+    fn finish(&self) -> u64 {
+        splitmix64(self.0 ^ 0xA076_1D64_78BD_642F)
+    }
+    fn write(&mut self, bytes: &[u8]) {
+        for &b in bytes {
+            self.0 = (self.0 ^ b as u64).wrapping_mul(0x0100_0000_01B3);
+            self.0 = self.0.rotate_left(13);
+        }
+    }
+    fn write_u64(&mut self, n: u64) {
+        // Keys are already well-mixed Zobrist values: keep them near-identity.
+        self.0 = splitmix64(self.0 ^ n);
+    }
+    fn write_u32(&mut self, n: u32) {
+        self.write_u64(n as u64);
+    }
+    fn write_i32(&mut self, n: i32) {
+        self.write_u64(n as u32 as u64);
+    }
+    fn write_u8(&mut self, n: u8) {
+        self.write_u64(n as u64);
+    }
+}
+
+pub type FixedBuildHasher = BuildHasherDefault<FixedHasher>;
+pub type FxHashMap<K, V> = HashMap<K, V, FixedBuildHasher>;
 
 fn splitmix64(mut x: u64) -> u64 {
     x = x.wrapping_add(0x9E3779B97F4A7C15);
@@ -48,6 +84,9 @@ mod tests {
     fn hash_stable_and_side_sensitive() {
         let b = initial_board();
         assert_eq!(hash_position(&b, Side::Top), hash_position(&b, Side::Top));
-        assert_ne!(hash_position(&b, Side::Top), hash_position(&b, Side::Bottom));
+        assert_ne!(
+            hash_position(&b, Side::Top),
+            hash_position(&b, Side::Bottom)
+        );
     }
 }

@@ -204,3 +204,22 @@ Blast radius, all measured:
   the illegal tactic never decided those games.
 - wasm rebuilt with the fixed engine (import gate clean), 17/17 RPC
   probe checks, full AI-vs-AI game terminates, `public/` refreshed.
+
+## v1.1 enhancement baselines (2026-11-21)
+
+Pre-review artifacts were copied to gitignored `target/baselines/pre-review/`
+before the pending review fixes: component SHA-256
+`708c9bcf57d3c78b1971b35ff76f75db1e12e988052a122c2246c4f35d30bc7a`, single-file
+HTML SHA-256 `866351c9a50116a1d128a1429a03f0503565330f1590bde2e17e64ea01dde3c6`.
+
+After the bounded-search Hard self-cap (500k), exact check-before-increment
+node accounting, qsearch depth cap, FFI clock-free gating, and host-input
+hardening, the fixed v1.0.0 release rebuild is:
+component SHA-256 `df6805aee70d3c6028ec82589ad1827307c01b1bed9accbea53b627a23af1b94`
+(85,947 bytes), single-file HTML SHA-256
+`6547db8173cd4926e961aa7a289e23500fcfefb02a0036aa05330cdfcfaa684f`.
+Admission passes 52 checks including exact expanded-WIT comparison; Node
+opening timings remain ~34 ms at 20k nodes and ~0.65 s at 500k. The full
+matches remain den wins in 51/40 plies and a 100-ply self-play no-capture
+draw, so these safety fixes are treated as the fixed v1.0 baseline rather
+than a strength candidate.

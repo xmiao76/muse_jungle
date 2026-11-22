@@ -50,3 +50,11 @@ target/
 # artifact; Pages deploys this dir, CI rebuilds it — never commit it).
 /public/
 public/
+
+# Arena tooling (dev-only; release/ artifacts ARE committed)
+node_modules/
+tools/bin/
+conformance/gen/
+!release/*.wasm
+!release/*.html
+!release/SHA256.txt

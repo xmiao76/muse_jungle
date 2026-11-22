@@ -542,9 +542,11 @@ pub extern "C" fn jungle_rpc(req_ptr: *const u8, req_len: usize) -> u64 {
             Err(_) => String::new(),
         }
     };
-    let resp = match SESSIONS.lock() {
-        Ok(mut sessions) => dispatch(&mut sessions, &req),
-        Err(_) => render(&bad("busy")),
+    let resp = {
+        let mut sessions = SESSIONS
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        dispatch(&mut sessions, &req)
     };
     let mut bytes = resp.into_bytes();
     bytes.shrink_to_fit();

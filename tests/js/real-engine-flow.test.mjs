@@ -1,6 +1,6 @@
 // End-to-end UI flow against the REAL engine: boots main.js with
 // wasm-transport (the same pair the browser runs, minus the Worker hop),
-// starts a human-Blue game, selects a piece, plays it, and takes the AI
+// starts a human-Red game, selects a piece, plays it, and takes the AI
 // reply. Any silent transport/state-machine breakage that leaves clicks
 // dead fails here. Needs the built wasm (skips when absent).
 import { test } from "node:test";
@@ -54,21 +54,21 @@ test("real engine: select, move, AI reply through the UI state machine", async (
   await tick();
   const S = app.S;
   assert.equal(els["screen-game"].hidden, false);
-  assert.equal(S.humanSide, "TOP");
-  assert.equal(S.flip, true); // Blue at the bottom by default
-  assert.equal(S.sideToMove, "TOP");
-  assert.match(els["turn-label"].textContent, /Blue \(you\) to move/);
+  assert.equal(S.humanSide, "BOTTOM"); // human first = human plays Red
+  assert.equal(S.flip, false); // Red is already at the bottom
+  assert.equal(S.sideToMove, "BOTTOM"); // Red always opens
+  assert.match(els["turn-label"].textContent, /Red \(you\) to move/);
 
-  // Click the TOP rat at engine (2,0): selects with 3 real hints.
-  await app.onSquare(2, 0);
-  assert.deepEqual(S.selected, { r: 2, c: 0 });
+  // Click the BOTTOM rat at engine (6,6): selects with 3 real hints.
+  await app.onSquare(6, 6);
+  assert.deepEqual(S.selected, { r: 6, c: 6 });
   assert.equal(S.hints.length, 3);
 
   // Click its destination: human move applies, AI replies, turn returns.
-  await app.onSquare(3, 0);
+  await app.onSquare(5, 6);
   await tick(40); // real easy-AI search runs inside
   assert.equal(S.history.length, 2);
-  assert.equal(S.sideToMove, "TOP");
+  assert.equal(S.sideToMove, "BOTTOM");
   assert.equal(S.thinking, false);
-  assert.match(els["turn-label"].textContent, /Blue \(you\) to move/);
+  assert.match(els["turn-label"].textContent, /Red \(you\) to move/);
 });

@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Jungle — Arena Conformance Host</title>
+<link rel="icon" href="data:,">
+<style>
+  body { font-family: -apple-system, "Segoe UI", Verdana, sans-serif; background: #163626; color: #f3ead3; margin: 0; padding: 20px; }
+  h1 { font-family: Georgia, serif; margin: 0 0 4px; }
+  .sub { opacity: .85; margin-bottom: 14px; max-width: 900px; }
+  .controls { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 10px 0 16px; }
+  button, select { font: inherit; border-radius: 6px; border: 2px solid #5a3d24; padding: 6px 12px; background: #fffdf6; color: #2b2118; cursor: pointer; }
+  button.primary { background: #d9b64a; font-weight: 700; }
+  .boards { display: flex; gap: 24px; flex-wrap: wrap; }
+  figure { margin: 0; }
+  figcaption { font-weight: 700; margin-bottom: 6px; }
+  canvas { width: 448px; max-width: 92vw; height: auto; background: #000; border: 3px solid #5a3d24; border-radius: 8px; image-rendering: pixelated; }
+  #status { font-weight: 700; font-size: 18px; margin: 12px 0; }
+  #log { background: rgba(0,0,0,.3); border-radius: 8px; padding: 10px 14px; max-height: 260px; overflow-y: auto; font-size: 13px; white-space: pre-wrap; max-width: 960px; }
+</style>
+</head>
+<body>
+<h1>Jungle — Arena Conformance Host</h1>
+<p class="sub">Loads the <b>exact release component</b> (<code>release/jungle-muse-1.0.0.wasm</code>,
+transpiled by jco into <code>conformance/gen/</code>) and the bundled index-0 fixture opponent,
+supplies <code>display.present</code>, and referees full matches with the rules in
+<code>conformance/referee.js</code>. Run <code>sh tools/build_conformance.sh</code> first, then serve
+the repo root (<code>python -m http.server 8000</code>) and open this page.</p>
+<div class="controls">
+  <button id="btn-rf" class="primary">Release (Red) vs Fixture (Blue)</button>
+  <button id="btn-fr" class="primary">Fixture (Red) vs Release (Blue)</button>
+  <button id="btn-rr" class="primary">Release vs Release</button>
+  <button id="btn-stop" disabled>Stop</button>
+  <label>Speed
+    <select id="speed">
+      <option value="fast">Fast (settled frames)</option>
+      <option value="normal" selected>Normal (animated)</option>
+      <option value="slow">Slow</option>
+    </select>
+  </label>
+  <label><input type="checkbox" id="flip-left"> Flip left</label>
+  <label><input type="checkbox" id="flip-right"> Flip right</label>
+</div>
+<div id="status">Idle — start a match. Metadata: <span id="meta">loading…</span></div>
+<div class="boards">
+  <figure>
+    <figcaption id="cap-left">Red seat</figcaption>
+    <canvas id="board-left" width="448" height="576"></canvas>
+  </figure>
+  <figure>
+    <figcaption id="cap-right">Blue seat</figcaption>
+    <canvas id="board-right" width="448" height="576"></canvas>
+  </figure>
+</div>
+<h2>Log</h2>
+<div id="log"></div>
+<script type="module" src="./host.js"></script>
+</body>
+</html>

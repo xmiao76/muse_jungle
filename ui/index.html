@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Jungle — Dou Shou Qi</title>
+<link rel="icon" href="data:,">
 <link rel="stylesheet" href="css/style.css">
 </head>
 <body>
@@ -20,7 +21,7 @@
             <option value="hard">Hard</option>
           </select>
         </label>
-        <label>Who plays Blue (moves first)?
+        <label>Who moves first, playing Red?
           <select id="setup-first">
             <option value="human" selected>You</option>
             <option value="ai">AI</option>
@@ -33,6 +34,16 @@
         <button id="btn-help">How to play</button>
       </div>
       <p id="menu-info" class="info">Loading engine…</p>
+      <div id="arena-box" hidden>
+        <div class="menu-buttons">
+          <button id="btn-download-arena">Download Arena .wasm</button>
+        </div>
+        <p id="arena-info" class="info"></p>
+        <p class="info">To upload it: open the Jungle Arena Upload page
+        (https://jungle-leaderboard.pages.dev/arena/upload/), choose the
+        file, wait for every admission stage to pass, then pick
+        <b>Play in left seat</b> or <b>Play in right seat</b>.</p>
+      </div>
     </div>
   </section>
 
@@ -42,7 +53,7 @@
         <canvas id="board" width="800" height="600"></canvas>
       </div>
       <aside id="side-panel">
-        <div id="turn-label">Blue to move</div>
+        <div id="turn-label">Red to move</div>
         <div id="thinking" hidden>AI is thinking…</div>
         <div id="status-counts"></div>
         <div class="panel-row">

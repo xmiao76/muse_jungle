@@ -77,11 +77,11 @@ the river to the land square on the other side.
 
 - Attacker replaces defender on its square; defender removed.
 - May capture if `rank_attacker >= rank_defender` on land/trap, with exceptions:
-  - **Rat captures Elephant:** allowed **only** when Rat is on **land** (not water) regardless of Elephant's location. If Rat is in water, it cannot capture Elephant.
-  - **Elephant cannot capture Rat** under any circumstance (even if Rat is on a trap and rank 0 — we treat this as a variant; see Trap note below for trapped Rat).
+  - **Rat captures Elephant:** allowed **only** when Rat is on **land** (not water) and **untrapped** (`desktop-jungle-v1`), regardless of Elephant's location. If Rat is in water, or trapped while the Elephant is not, it cannot capture Elephant.
+  - **Elephant cannot capture an untrapped Rat**. A trapped Rat (rank 0) can be captured by Elephant (see Trap note below).
   - **Rat in water is invulnerable:** only a **Rat in water** can capture a Rat in water; a Rat on land cannot capture a Rat in water, and no other piece can capture a Rat in water. This matches wiki: "A rat in the water is invulnerable to capture by any piece on land. (Therefore, a rat in the water can only be killed by another rat in the water.)"
   - **Swimming rat cannot capture ashore (fixed defect, knownIssue.txt):** a Rat in water can only capture the enemy swimming Rat; it cannot capture any piece on land and must come ashore first. Both engines previously allowed water→land rat captures via the rank fallback (`att_rank_eff >= def_rank`); fixed in `can_capture_full` on both sides with unit tests each way plus the water-vs-water positive control.
-- **Trap rank:** A piece occupying an **opponent's trap** has effective rank **0** for defense (it can be captured by any piece) but retains its own attacking rank if it moves to capture. When it leaves the trap its rank returns to normal. Being on own trap does not change rank.
+- **Trap rank (`desktop-jungle-v1`):** A piece occupying an **opponent's trap** has effective rank **0** — compared from its pre-move square both as defender (any attacker can capture it) and as attacker (a trapped attacker cannot capture an untrapped defender while leaving its trap; it may still capture a trapped defender or move to an empty square). When it leaves the trap its rank returns to normal. Being on own trap does not change rank.
 - **Elephant vs trapped Rat:** In this implementation, a trapped Rat (rank 0 on opponent trap) **can** be captured by Elephant (since rank 0 < 8). This is the most common modern interpretation; the alternative (Elephant never captures Rat even if trapped) is not used. If tournament rules require the alternative, it is a one-line change in `rules.can_capture`.
 
 ## Winning

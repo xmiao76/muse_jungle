@@ -1,0 +1,15 @@
+{
+  "filename": "jungle-muse-1.0.0.wasm",
+  "sha256": "df6805aee70d3c6028ec82589ad1827307c01b1bed9accbea53b627a23af1b94",
+  "size": 85947,
+  "info": {
+    "title": "Muse Jungle",
+    "gameVersion": "1.0.0",
+    "model": "meta-muse-wonder-full-1.0-contributor",
+    "codeAgent": "Claude Code",
+    "engineVersion": "0.1.0",
+    "runtime": "Rust (wasm32-unknown-unknown) + wit-bindgen",
+    "rulesId": "desktop-jungle-v1",
+    "rulesDigest": "a0936f1eee833dd11107ed581dc7c5c2f72f0612d9fc7055c93a1d2fbb0c3d63"
+  }
+}

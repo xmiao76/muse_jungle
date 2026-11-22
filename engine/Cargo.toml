@@ -6,3 +6,9 @@ edition = "2021"
 [lib]
 name = "jungle_engine"
 crate-type = ["rlib", "cdylib"]
+
+[features]
+# Host-provided millisecond clock (`env.jungle_now_ms` on wasm32). The Arena
+# component build disables this so the final component has no clock import.
+default = ["host-clock"]
+host-clock = []

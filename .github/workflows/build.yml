@@ -5,6 +5,9 @@ on:
     branches: [ main ]
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 jobs:
   test-shared:
     # The shared Rust core + web UI that ships in BOTH the desktop shell and
@@ -15,7 +18,7 @@ jobs:
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
-      - name: Set up Rust stable + wasm target
+      - name: Set up Rust (rust-toolchain.toml) + wasm target
         uses: dtolnay/rust-toolchain@stable
         with:
           targets: wasm32-unknown-unknown
@@ -23,12 +26,22 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: "22"
+      - name: Rules digest gate
+        run: python tools/check_rules_digest.py
       - name: Rust tests (engine)
+        env:
+          CORPUS_PATH: ${{ github.workspace }}/tests/golden/corpus.txt
         run: cargo test --release --manifest-path engine/Cargo.toml
       - name: Rust tests (bridge incl. RPC contract)
         run: cargo test --release --manifest-path bridge/Cargo.toml
+      - name: Rust tests (arena adapter + renderer, fixture)
+        run: |
+          cargo test --release --manifest-path arena/Cargo.toml
+          cargo test --release --manifest-path fixture/Cargo.toml
       - name: JS tests (UI, worker protocol)
         run: node --test tests/js/*.test.mjs
+      - name: JS referee tests
+        run: node --test tests/arena/referee.test.mjs
       - name: Set up Python 3.11 (oracle + harnesses)
         uses: actions/setup-python@v5
         with:
@@ -46,3 +59,43 @@ jobs:
       - name: Wasm contract tests against the real module (Ubuntu only)
         if: matrix.os == 'ubuntu-latest'
         run: node --test tests/js/wasm.test.mjs
+
+  release-verify:
+    # The committed release/ artifacts are canonical: verify they pass the
+    # Arena admission checklist as committed, then prove a clean-checkout
+    # rebuild works (byte equality is NOT gated — wasm builds are not
+    # bit-reproducible across machines).
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Set up Rust (rust-toolchain.toml) + wasm target
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown
+      - name: Set up Node 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: tools/arena/package-lock.json
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install pinned wasm-tools 1.263.0
+        run: |
+          mkdir -p /tmp/wt tools/bin
+          curl -fsSL -o /tmp/wasm-tools-1.263.0-x86_64-linux.tar.gz https://github.com/bytecodealliance/wasm-tools/releases/download/v1.263.0/wasm-tools-1.263.0-x86_64-linux.tar.gz
+          echo "21c036c1740a0552124c79c6e2170cb61c5b016005671a6d5bc06cf642165431  /tmp/wasm-tools-1.263.0-x86_64-linux.tar.gz" | sha256sum -c -
+          tar xzf /tmp/wasm-tools-1.263.0-x86_64-linux.tar.gz -C /tmp/wt
+          cp /tmp/wt/wasm-tools-1.263.0-x86_64-linux/wasm-tools tools/bin/
+          chmod +x tools/bin/wasm-tools
+          tools/bin/wasm-tools --version
+      - name: Install jco tooling (pinned)
+        run: npm ci --prefix tools/arena
+      - name: Admission checklist on the COMMITTED component
+        run: node tools/check_admission.mjs
+      - name: Single-file HTML checks on the COMMITTED page
+        run: node --test tests/js/single-html.test.mjs
+      - name: Full clean rebuild (one-command release)
+        run: sh tools/build_release.sh

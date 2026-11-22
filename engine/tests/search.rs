@@ -76,6 +76,95 @@ fn hard_preset_terminates_with_legal_move() {
 }
 
 #[test]
+fn bounded_search_deterministic_and_legal() {
+    use jungle_engine::movegen::{gen_moves, initial_board};
+    use jungle_engine::search::{find_best_move_bounded, Difficulty};
+    let s = State {
+        board: initial_board(),
+        side: Side::Bottom,
+    };
+    for _ in 0..5 {
+        let a = find_best_move_bounded(&s, Difficulty::Medium, 20_000, 20261120).expect("move");
+        let b = find_best_move_bounded(&s, Difficulty::Medium, 20_000, 20261120).expect("move");
+        assert_eq!(a, b);
+        assert!(gen_moves(&s).contains(&a));
+    }
+}
+
+#[test]
+fn bounded_search_tiny_budgets_still_legal() {
+    use jungle_engine::movegen::{gen_moves, initial_board};
+    use jungle_engine::search::{find_best_move_bounded, Difficulty};
+    let s = State {
+        board: initial_board(),
+        side: Side::Bottom,
+    };
+    for budget in [0u32, 1, 10, 100, 1_000] {
+        let m = find_best_move_bounded(&s, Difficulty::Hard, budget, 99).expect("legal fallback");
+        assert!(gen_moves(&s).contains(&m), "budget {budget}");
+        // Deterministic fallback at budget 0.
+        let m2 = find_best_move_bounded(&s, Difficulty::Hard, budget, 99).expect("move");
+        assert_eq!(m, m2);
+    }
+    // Single-legal-move position is honored.
+    let mut board = Board { sq: [None; 63] };
+    board.set(7, 3, Some((Side::Top, Piece::Cat))); // on bottom traps? moves exist
+    board.set(0, 0, Some((Side::Bottom, Piece::Rat)));
+    let one = State {
+        board,
+        side: Side::Top,
+    };
+    let m = find_best_move_bounded(&one, Difficulty::Easy, 0, 1).expect("move");
+    assert!(gen_moves(&one).contains(&m));
+}
+
+#[test]
+fn bounded_search_never_exceeds_node_budget() {
+    use jungle_engine::movegen::{gen_moves, initial_board};
+    use jungle_engine::search::{find_best_move_bounded_with_info, Difficulty};
+    let s = State {
+        board: initial_board(),
+        side: Side::Bottom,
+    };
+    for budget in [0u32, 1, 5, 10, 100, 1_000, 20_000] {
+        let info = find_best_move_bounded_with_info(&s, Difficulty::Hard, budget, 1234);
+        assert!(
+            info.nodes <= budget as u64,
+            "budget {budget}: visited {} nodes",
+            info.nodes
+        );
+        let m = info.best_move.expect("legal fallback");
+        assert!(gen_moves(&s).contains(&m), "budget {budget}");
+    }
+    // Out-of-contract huge budgets are self-capped at the Arena maximum.
+    assert_eq!(Difficulty::Hard.node_caps().1, 500_000);
+}
+
+#[test]
+#[cfg(not(debug_assertions))]
+fn bounded_search_deadline_scale() {
+    // 20k nodes must be well under a second; 500k (Hard, full budget) under
+    // the Arena's 5s move deadline — measured natively (wasm is slower,
+    // browser spot-checks are recorded in README).
+    use jungle_engine::movegen::initial_board;
+    use jungle_engine::search::{find_best_move_bounded, Difficulty};
+    use std::time::Instant;
+    let s = State {
+        board: initial_board(),
+        side: Side::Bottom,
+    };
+    let t0 = Instant::now();
+    find_best_move_bounded(&s, Difficulty::Hard, 20_000, 5).expect("move");
+    let t20k = t0.elapsed().as_millis();
+    assert!(t20k < 1000, "20k nodes took {t20k}ms");
+    let t0 = Instant::now();
+    find_best_move_bounded(&s, Difficulty::Hard, 500_000, 5).expect("move");
+    let t500k = t0.elapsed().as_millis();
+    println!("bounded timing: 20k={t20k}ms 500k={t500k}ms");
+    assert!(t500k < 4500, "500k nodes took {t500k}ms");
+}
+
+#[test]
 fn setup_helper_reaches_p1() {
     let mut s = State::new();
     let m = by_coords(&s, 2, 0, 3, 0);

@@ -7,27 +7,37 @@
 //! the browser target). Strength impact is measured via the Elo gate.
 
 use crate::eval::evaluate;
-use crate::hash::hash_position;
+use crate::hash::{hash_position, FxHashMap as HashMap};
 use crate::movegen::{apply, gen_moves, is_trap, trap_owner, undo, Move, Side, State};
-use std::collections::HashMap;
+#[cfg(not(target_arch = "wasm32"))]
 use std::time::Duration;
 
 pub const INF: i32 = 1_000_000_000;
 pub const WIN: i32 = 100_000;
 
-/// Host-provided millisecond clock for the browser target, where the
-/// standard clock traps. The JS host passes `Date.now()` at instantiate.
-#[cfg(target_arch = "wasm32")]
+// Host-provided millisecond clock for the browser target, where the
+// standard clock traps. The JS host passes `Date.now()` at instantiate.
+// Gated on `host-clock`: the Arena component build has no clock at all.
+#[cfg(all(target_arch = "wasm32", feature = "host-clock"))]
 unsafe extern "C" {
     fn jungle_now_ms() -> u64;
 }
 
+const HAS_CLOCK: bool = cfg!(any(
+    not(target_arch = "wasm32"),
+    all(target_arch = "wasm32", feature = "host-clock")
+));
+const MAX_QDEPTH: u32 = 16;
+
 /// Milliseconds since the Unix epoch. Native uses the system clock; wasm
-/// uses the host-provided `jungle_now_ms` import (never Instant/SystemTime,
-/// which trap on the browser target).
+/// with `host-clock` uses the host-provided `jungle_now_ms` import; wasm
+/// without it (Arena component) has no clock and returns 0 — node-budget
+/// searches never consult it.
 pub fn clock_ms() -> u64 {
-    #[cfg(target_arch = "wasm32")]
+    #[cfg(all(target_arch = "wasm32", feature = "host-clock"))]
     return unsafe { jungle_now_ms() };
+    #[cfg(all(target_arch = "wasm32", not(feature = "host-clock")))]
+    return 0;
     #[cfg(not(target_arch = "wasm32"))]
     {
         use std::time::{SystemTime, UNIX_EPOCH};
@@ -75,13 +85,10 @@ fn order_moves(
             }
             if m.cap {
                 match state.board.get(m.tr, m.tc) {
-                    Some((_, victim)) => {
+                    Some((d_side, victim)) => {
                         s += 1200 + (victim.rank() as i32) * 50 - (m.pt.rank() as i32) * 2;
                         if is_trap(m.tr, m.tc) {
                             if let Some(owner) = trap_owner(m.tr, m.tc) {
-                                // victim side: occupant of destination
-                                let (d_side, _) =
-                                    state.board.get(m.tr, m.tc).expect("capture target");
                                 if owner != d_side {
                                     s += 400;
                                 }
@@ -126,10 +133,19 @@ fn is_tactical(_state: &State, m: Move) -> bool {
 pub struct Ctx {
     pub deadline_ms: Option<u64>,
     pub nodes: u64,
+    /// Hard ceiling on visited positions (root, leaves and repeats all
+    /// count). Admission is checked *before* a node increments the counter,
+    /// so the recorded count can never exceed this value.
+    pub node_limit: Option<u64>,
 }
 
 impl Ctx {
     pub fn check(&self) -> Result<(), ()> {
+        if let Some(limit) = self.node_limit {
+            if self.nodes >= limit {
+                return Err(());
+            }
+        }
         if let Some(dl) = self.deadline_ms {
             if clock_ms() > dl {
                 return Err(());
@@ -137,6 +153,27 @@ impl Ctx {
         }
         Ok(())
     }
+
+    #[inline]
+    fn enter_node(&mut self) -> Result<(), ()> {
+        if let Some(limit) = self.node_limit {
+            if self.nodes >= limit {
+                return Err(());
+            }
+        }
+        self.nodes += 1;
+        Ok(())
+    }
+}
+
+/// Observable result from a search: used by tests, benchmarks and UI
+/// diagnostics without changing the plain best-move entry points.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct SearchInfo {
+    pub best_move: Option<Move>,
+    pub nodes: u64,
+    pub depth_completed: u32,
+    pub score: i32,
 }
 
 fn quiescence(
@@ -148,7 +185,7 @@ fn quiescence(
     ctx: &mut Ctx,
     depth: u32,
 ) -> Result<i32, ()> {
-    ctx.nodes += 1;
+    ctx.enter_node()?;
     if ctx.nodes % 3072 == 0 {
         ctx.check()?;
     }
@@ -156,7 +193,8 @@ fn quiescence(
     if let Some(w) = crate::movegen::winner(&state.board) {
         return Ok(if w == state.side { WIN } else { -WIN });
     }
-    if gen_moves(state).is_empty() {
+    let moves = gen_moves(state);
+    if moves.is_empty() {
         return Ok(0);
     }
     let stand_pat = evaluate(&state.board, state.side);
@@ -166,7 +204,10 @@ fn quiescence(
     if alpha < stand_pat {
         alpha = stand_pat;
     }
-    let mut tacticals: Vec<Move> = gen_moves(state)
+    if depth >= MAX_QDEPTH {
+        return Ok(alpha);
+    }
+    let mut tacticals: Vec<Move> = moves
         .into_iter()
         .filter(|m| is_tactical(state, *m))
         .collect();
@@ -213,7 +254,7 @@ fn negamax(
     ctx: &mut Ctx,
     ply: u32,
 ) -> Result<i32, ()> {
-    ctx.nodes += 1;
+    ctx.enter_node()?;
     if ctx.nodes % 2048 == 0 {
         ctx.check()?;
     }
@@ -307,12 +348,38 @@ fn negamax(
 /// Fixed-depth-or-time search. `time_ms <= 0` means no clock: fully
 /// deterministic, used by pins and parity matches.
 pub fn find_best_move(state: &State, max_depth: u32, time_ms: i64) -> Option<Move> {
-    let moves = gen_moves(state);
+    find_best_move_impl(state, max_depth, time_ms, None, None).best_move
+}
+
+fn find_best_move_impl(
+    state: &State,
+    max_depth: u32,
+    time_ms: i64,
+    node_limit: Option<u64>,
+    seed: Option<u64>,
+) -> SearchInfo {
+    let mut moves = gen_moves(state);
+    if let Some(seed) = seed {
+        // Seeded root order: `order_moves` uses a stable sort, so equal
+        // scores resolve in this (reproducible) shuffled order.
+        crate::rng::SplitMix64::new(seed).shuffle(&mut moves);
+    }
+    let early_nodes = match node_limit {
+        Some(0) => 0,
+        Some(_) => 1,
+        None => 0,
+    };
+    let early = |best_move, score| SearchInfo {
+        best_move,
+        nodes: early_nodes,
+        depth_completed: 0,
+        score,
+    };
     if moves.is_empty() {
-        return None;
+        return early(None, 0);
     }
     if moves.len() == 1 {
-        return Some(moves[0]);
+        return early(Some(moves[0]), 0);
     }
     let opp_den = match state.side {
         Side::Top => (8, 3),
@@ -320,11 +387,16 @@ pub fn find_best_move(state: &State, max_depth: u32, time_ms: i64) -> Option<Mov
     };
     for mv in &moves {
         if (mv.tr, mv.tc) == opp_den {
-            return Some(*mv);
+            return early(Some(*mv), WIN);
         }
     }
-    let deadline_ms = if time_ms > 0 {
-        Some(clock_ms() + time_ms as u64)
+    if node_limit == Some(0) {
+        // Direct-policy fallback permitted by the Arena contract: no search
+        // positions are visited, so the zero budget is honoured exactly.
+        return early(Some(moves[0]), 0);
+    }
+    let deadline_ms = if time_ms > 0 && HAS_CLOCK {
+        Some(clock_ms().saturating_add(time_ms as u64))
     } else {
         None
     };
@@ -334,16 +406,19 @@ pub fn find_best_move(state: &State, max_depth: u32, time_ms: i64) -> Option<Mov
     // several times the previous one: start one only while elapsed time is
     // at most half the budget.
     let start_ms = deadline_ms.map(|_| clock_ms());
-    let mut tt: HashMap<u64, TTEntry> = HashMap::new();
-    let mut killers: HashMap<u32, Move> = HashMap::new();
-    let mut history: HashMap<Key, i32> = HashMap::new();
+    let mut tt: HashMap<u64, TTEntry> = HashMap::default();
+    let mut killers: HashMap<u32, Move> = HashMap::default();
+    let mut history: HashMap<Key, i32> = HashMap::default();
     let mut ctx = Ctx {
         deadline_ms,
-        nodes: 0,
+        // The root position itself is a visited node under a budget.
+        nodes: if node_limit.is_some() { 1 } else { 0 },
+        node_limit,
     };
     let mut work = state.clone();
     let mut best_move = moves[0];
     let mut best_score = -INF;
+    let mut depth_completed = 0;
     for depth in 1..=max_depth {
         if let (Some(dl), Some(start)) = (deadline_ms, start_ms) {
             let elapsed = clock_ms().saturating_sub(start);
@@ -447,6 +522,7 @@ pub fn find_best_move(state: &State, max_depth: u32, time_ms: i64) -> Option<Mov
         }
         best_move = new_best;
         best_score = new_best_score;
+        depth_completed = depth;
         if best_score >= 90000 {
             break;
         }
@@ -458,7 +534,12 @@ pub fn find_best_move(state: &State, max_depth: u32, time_ms: i64) -> Option<Mov
     if !moves.contains(&best_move) {
         best_move = moves[0];
     }
-    Some(best_move)
+    SearchInfo {
+        best_move: Some(best_move),
+        nodes: ctx.nodes,
+        depth_completed,
+        score: if depth_completed > 0 { best_score } else { 0 },
+    }
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -480,6 +561,59 @@ impl Difficulty {
             Difficulty::Hard => (8, 5000),
         }
     }
+
+    /// (max depth, node cap) for clock-free bounded search. Difficulty must
+    /// stay distinguishable at any host budget, so the cap applies even
+    /// when the host allows more.
+    pub fn node_caps(self) -> (u32, u64) {
+        match self {
+            Difficulty::Easy => (3, 1_500),
+            Difficulty::Medium => (7, 20_000),
+            // 500k is the largest node budget an Arena host offers. Always
+            // self-cap there so an out-of-contract larger value cannot make
+            // the component run until the worker deadline/OOM forfeits it.
+            Difficulty::Hard => (12, 500_000),
+        }
+    }
+
+    fn discriminant(self) -> u64 {
+        match self {
+            Difficulty::Easy => 0,
+            Difficulty::Medium => 1,
+            Difficulty::Hard => 2,
+        }
+    }
+}
+
+/// Clock-free, node-budgeted, seeded search — the Arena `choose-move`
+/// entry point. Deterministic for identical
+/// `(state, difficulty, node_budget, seed)`. The budget is a hard ceiling;
+/// on exhaustion the last completed iteration (or a seeded legal move if
+/// none completed) is returned, so the result is always legal.
+pub fn find_best_move_bounded(
+    state: &State,
+    difficulty: Difficulty,
+    node_budget: u32,
+    seed: u32,
+) -> Option<Move> {
+    find_best_move_bounded_with_info(state, difficulty, node_budget, seed).best_move
+}
+
+/// Bounded search plus its observable counters. `info.nodes` is accepted as
+/// well as programmatically asserted never to exceed the effective budget.
+pub fn find_best_move_bounded_with_info(
+    state: &State,
+    difficulty: Difficulty,
+    node_budget: u32,
+    seed: u32,
+) -> SearchInfo {
+    let (max_depth, cap) = difficulty.node_caps();
+    let limit = (node_budget as u64).min(cap);
+    let mixed_seed = (seed as u64)
+        ^ hash_position(&state.board, state.side)
+        ^ limit.wrapping_mul(0x9E37_79B9_7F4A_7C15)
+        ^ difficulty.discriminant().wrapping_mul(0xBF58_476D_1CE4_E5B9);
+    find_best_move_impl(state, max_depth, 0, Some(limit), Some(mixed_seed))
 }
 
 /// Difficulty presets mirror the oracle; `time_ms_override` replaces the clock

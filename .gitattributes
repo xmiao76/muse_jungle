@@ -2,3 +2,9 @@
 * text=auto
 # Golden corpus must be byte-stable on every platform (see tests/test_golden.py)
 tests/golden/corpus.txt text eol=lf
+# Canonical rules profile: SHA-256 is the wire digest, bytes must not change
+rules/desktop-jungle-v1.json -text
+# Committed release artifacts are identified by SHA-256: never let Git
+# line-ending conversion change their bytes between build and checkout.
+release/index.html -text
+release/*.wasm -text

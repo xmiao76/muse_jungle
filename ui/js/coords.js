@@ -1,8 +1,8 @@
 // Board coordinate mapping (pure, no DOM).
 //
-// Engine squares: r 0..8 top→bottom, c 0..6 left→right, Blue/TOP opens.
-// flip=false shows Blue at the top; flip=true rotates the view 180°.
-// The app starts flipped so your Blue pieces sit at the bottom.
+// Engine squares: r 0..8 top→bottom, c 0..6 left→right, Red/BOTTOM opens.
+// flip=false shows Blue at the top (Red at the bottom); flip=true rotates
+// the view 180°. Playing Blue starts flipped so your pieces sit at the bottom.
 // Flip is display-only: it never touches game state or turn order.
 
 export const ROWS = 9;

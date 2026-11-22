@@ -1,13 +1,39 @@
 //! Game layer: position plus clocks and termination.
 //!
 //! Move generation itself never consults the clocks, so perft and the golden
-//! corpus are unaffected by them. The no-capture draw rule is a template
-//! requirement the Python v1 oracle lacks (documented in docs/RULES.md).
+//! corpus are unaffected by them. Terminal adjudication follows canonical
+//! `desktop-jungle-v1` order: den, elimination, immobilization, no-capture.
 
-use crate::movegen::{gen_moves, winner, Move, Square, State, Side};
+use crate::movegen::{gen_moves, winner as den_winner, Move, Side, Square, State};
 
 /// Plies without a capture after which the game is drawn.
 pub const DRAW_PLIES: u32 = 100;
+
+/// Terminal/ongoing status with the canonical wire reason string.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Outcome {
+    Playing,
+    Won(Side, &'static str),
+    Drawn(&'static str),
+}
+
+impl Outcome {
+    pub fn winner(self) -> Option<Side> {
+        match self {
+            Outcome::Won(s, _) => Some(s),
+            _ => None,
+        }
+    }
+    pub fn reason(self) -> &'static str {
+        match self {
+            Outcome::Playing => "",
+            Outcome::Won(_, r) | Outcome::Drawn(r) => r,
+        }
+    }
+    pub fn is_terminal(self) -> bool {
+        !matches!(self, Outcome::Playing)
+    }
+}
 
 pub struct Game {
     pub state: State,
@@ -36,6 +62,10 @@ impl Game {
         gen_moves(&self.state)
     }
 
+    pub fn history_moves(&self) -> Vec<Move> {
+        self.hist.iter().map(|(m, _, _)| *m).collect()
+    }
+
     pub fn apply(&mut self, m: Move) {
         let captured = crate::movegen::apply(&mut self.state, m);
         self.hist.push((m, captured, self.since_capture));
@@ -55,24 +85,47 @@ impl Game {
         Some(m)
     }
 
-    /// Den winner, or the opponent of a side with no legal moves (covers
-    /// both stalemate and elimination). Draws report no winner.
-    pub fn winner(&self) -> Option<Side> {
-        if let Some(w) = winner(&self.state.board) {
-            return Some(w);
+    fn piece_count(&self, side: Side) -> usize {
+        self.state
+            .board
+            .sq
+            .iter()
+            .filter(|sq| matches!(sq, Some((s, _)) if *s == side))
+            .count()
+    }
+
+    /// Canonical terminal checks, in order. Evaluated on the current side to
+    /// move (after a commit, that is the opponent of the mover).
+    pub fn outcome(&self) -> Outcome {
+        if let Some(w) = den_winner(&self.state.board) {
+            return Outcome::Won(w, "den");
+        }
+        if self.piece_count(self.state.side) == 0 {
+            return Outcome::Won(self.state.side.opposite(), "elimination");
+        }
+        if self.piece_count(self.state.side.opposite()) == 0 {
+            return Outcome::Won(self.state.side, "elimination");
         }
         if gen_moves(&self.state).is_empty() {
-            return Some(self.state.side.opposite());
+            return Outcome::Won(self.state.side.opposite(), "immobilization");
         }
-        None
+        if self.since_capture >= DRAW_PLIES {
+            return Outcome::Drawn("no-capture");
+        }
+        Outcome::Playing
+    }
+
+    /// Den winner, or the opponent of a side with no pieces / no legal moves.
+    pub fn winner(&self) -> Option<Side> {
+        self.outcome().winner()
     }
 
     pub fn is_draw(&self) -> bool {
-        self.winner().is_none() && self.since_capture >= DRAW_PLIES
+        matches!(self.outcome(), Outcome::Drawn(_))
     }
 
     pub fn is_terminal(&self) -> bool {
-        self.winner().is_some() || self.is_draw()
+        self.outcome().is_terminal()
     }
 }
 
