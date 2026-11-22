@@ -10,6 +10,7 @@ pub const TITLE: &str = "Muse Jungle";
 pub const GAME_VERSION: &str = env!("CARGO_PKG_VERSION");
 pub const MODEL: &str = "Claude Opus 5.5 + meta-muse-wonder-full-1.0-contributor";
 pub const CODE_AGENT: &str = "Claude Code + DeepSeek Harness";
+pub const GITHUB_URL: &str = "https://github.com/xmiao76/muse_jungle";
 pub const RUNTIME: &str = "Rust (wasm32-unknown-unknown) + wit-bindgen";
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]

@@ -13,14 +13,14 @@ The complete brief is [`jungle_prompt.md`](jungle_prompt.md).
 | Output | What you do | What runs |
 |---|---|---|
 | Standalone web game | Open the hosted site (below), choose difficulty and who moves first (playing Red), and play against the AI. | `ui/` + the Rust engine compiled to a core WebAssembly module in a Web Worker. |
-| Local test page, [`release/index.html`](release/index.html) | **Double-click it** (`file://`) — no server, no network, no build — and play the full game. Its **Download Arena .wasm** button saves the exact release component bytes. | One HTML file (325 KiB) with CSS/JS and both Wasm binaries embedded; engine in a Blob-URL worker (main-thread fallback). |
+| Local test page, [`release/index.html`](release/index.html) | **Double-click it** (`file://`) — no server, no network, no build — and play the full game. Its **Download Arena .wasm** button saves the exact release component bytes. | One HTML file (329 KiB) with CSS/JS and both Wasm binaries embedded; engine in a Blob-URL worker (main-thread fallback). |
 | Arena entrant, [`release/jungle-muse-1.1.0.wasm`](release/jungle-muse-1.1.0.wasm) | Upload this one file on the Jungle Arena's Upload page, wait for every admission stage to pass, then pick **Play in left seat** or **Play in right seat**. | WebAssembly Component Model binary implementing `jungle:arena/competitor@1.0.0` (`wit/jungle.wit`) — strategy, renderer and art inside; imports only `display`. |
 
 SHA-256 (also in [`release/SHA256.txt`](release/SHA256.txt)):
 
 ```
-135c09c768f65abcab3745435e3e37ed3a556225b77f5f7e110293263d7146ba  jungle-muse-1.1.0.wasm
-1ed336025f41aea3fb17fbab0ba07fa5e1a1dfe2bf3431c469f97170ae0972c4  index.html
+b3df07984b22499048a3c301670919f8d0e0c7bbe30310f601521040c00960fc  jungle-muse-1.1.0.wasm
+b286d30a58efb5ab8687411aa4d0f82ed5b0d5e53b43a774d4de7898128e58b7  index.html
 ```
 
 Rules identity: `desktop-jungle-v1`, digest
@@ -41,6 +41,9 @@ the component reports this combined identity from `info()` (model
 `Claude Opus 5.5 + meta-muse-wonder-full-1.0-contributor`, code agent
 `Claude Code + DeepSeek Harness`, title *Muse Jungle*, engine 0.2.0,
 runtime `Rust (wasm32-unknown-unknown) + wit-bindgen`).
+Source repository: <https://github.com/xmiao76/muse_jungle> — also reported
+by the component's `info()` as the required `github-url` metadata field and
+shown as a link in the game's main menu.
 All engine, AI, and GUI source is newly written for this application per the task requirements.
 
 ## Shared Codebase: Desktop + Web From One Core
@@ -203,7 +206,7 @@ Rules per [Wikipedia — Jungle (board_game)](https://en.wikipedia.org/wiki/Jung
 |---|---|---|
 | Easy | 3 plies, ≤0.4 s | 3 plies, ≤1,500 nodes |
 | Medium | 5 plies, ≤0.8 s | 7 plies, ≤20,000 nodes |
-| Hard | full strength: 1.2 s soft / 1.8 s hard deadline | full strength up to the host budget (self-capped at the 500,000 maximum) |
+| Hard | full strength within a **1 s request ceiling** (950 ms search deadline + 50 ms return reserve) | full strength up to the host budget (self-capped at the 500,000 maximum) |
 
 Only Easy and Medium are weakened, and only by search depth/time/nodes;
 Hard is never handicapped.
@@ -258,22 +261,27 @@ WebView2 ships with Windows 10/11).
 
 ## Verification (2026-11-22, game version 1.1.0)
 
-- **Admission:** `node tools/check_admission.mjs` — **PASS (52 checks)** on
-  `release/jungle-muse-1.1.0.wasm` (83,509 bytes, SHA-256 above): size,
+- **Admission:** `node tools/check_admission.mjs` — **PASS (55 checks)** on
+  `release/jungle-muse-1.1.0.wasm` (83,530 bytes, SHA-256 above): size,
   component preamble, exact WIT world (`wasm-tools component wit`: only the
   `display` import / `game` export), jco transpile, metadata rules ID/digest
-  byte-exact, smoke (opening move index at 1,000 nodes; both orientations
-  present exactly one opaque 448×576 frame), determinism across instances
-  and after renders, flip-differs/settled-identical, terminal/jump frames.
-  Opening timings inside admission: 20k nodes 22 ms, 500k (Hard) 472 ms.
-- **Strength (final suite on the release build; shipped bytes are a
-  metadata-only rebuild of it, re-verified to play identically over 260
-  paired games):** paired, colour-swapped matches against frozen v1.0.0
+  byte-exact and required `github-url` of the form
+  `https://github.com/<owner>/<repo>`, smoke (opening move index at 1,000
+  nodes; both orientations present exactly one opaque 448×576 frame),
+  determinism across instances and after renders,
+  flip-differs/settled-identical, terminal/jump frames.
+  Opening timings inside admission: 20k nodes 20 ms, 500k (Hard) 427 ms.
+- **Strength (final suite on the release build; the shipped bytes are two
+  same-version rebuilds of it — combined attribution, then the WIT
+  `github-url` field — each re-verified to play identically over 260 paired
+  games):** paired, colour-swapped matches against frozen v1.0.0
   through the independent JS referee — **+287.3 Elo [+266.1, +310.3]** at
   20k nodes (400 pairs); +470.4 @1k, +418.5 @5k, +202.6 @100k, +152.4 @500k;
   Easy < Medium < Hard confirmed head-to-head; zero forfeits. Idle-machine timings: component
-  p95 23.5 ms @20k and 536 ms @500k; standalone Hard p95 1.80 s; native
-  bench 1.197M nps (the plan's 2× NPS target was not met — ≈1.4×). Full
+  p95 23.5 ms @20k and 536 ms @500k; standalone Hard controls each move to
+  a 1 s request ceiling (full 188-ply AI-vs-AI game: p95 952 ms, max
+  955 ms); native bench 1.197M nps (the plan's 2× NPS target was not met —
+  ≈1.4×). Full
   methodology, kept/rejected candidates, and the 1 s-deadline stress result:
   [`docs/evidence/v1.1.0/strength-report.md`](docs/evidence/v1.1.0/strength-report.md)
   and the raw log in [`STRENGTH.md`](STRENGTH.md).
@@ -284,15 +292,17 @@ WebView2 ships with Windows 10/11).
 - **Tests:** full release run (`tools/build_release.sh`) green, and
   re-verified 2026-11-22 on the committed artifacts: Rust
   engine/bridge/arena/fixture suites (incl. the 23 portable rule cases,
-  adjudication table and opening handshake), **46 JS tests**, **7 arena JS
+  adjudication table and opening handshake), **47 JS tests**, **7 arena JS
   tests**, rules-digest gate, theme-parity gate.
 - **Single-file page:** headless **Chrome 158** and **Edge 158** (Windows,
-  2026-11-22) opened `release/index.html` via `file://`: menu metadata +
-  SHA-256 shown, Blob-worker engine used (transport decision `worker`, no
-  main-thread fallback), a real two-click move (Rat g3-g4) played with an
-  AI reply (Lion a9-b9), and **Download Arena .wasm produced a
-  byte-identical file** in both browsers. Firefox and Safari were not
-  available in this environment.
+  2026-11-22) opened `release/index.html` via `file://`: menu metadata,
+  GitHub repository link and SHA-256 shown, Blob-worker engine used
+  (transport decision `worker`, no main-thread fallback), a real two-click
+  move (Rat g3-g4) played with a **Hard** AI reply inside 1 s of the
+  transport request (933 ms Chrome / 956 ms Edge, with the
+  `deadlineEpochMs` parameter verified), and **Download Arena .wasm
+  produced a byte-identical file** in both browsers. Firefox and Safari
+  were not available in this environment.
 - **Desktop shell:** `cargo check --manifest-path desktop/Cargo.toml` does
   **not** pass, for pre-existing reasons unrelated to v1.1: the committed
   `desktop/tauri.conf.json` carries an invalid `devUrl` (`"../ui/index.html"`
@@ -301,6 +311,11 @@ WebView2 ships with Windows 10/11).
   types) — the engine, bridge, and `desktop/src/host.rs` logic itself check
   clean (one unused-import warning). The Tauri shell has evidently never
   been compiled; fixing it is tracked separately from this release.
+- **Current Arena conformance:** the updated Arena's own browser
+  conformance runner (real upload/admission path, Chrome 158, 2026-11-22)
+  **passes** on the rebuilt component — admission, render-choice stability,
+  instance isolation, flip reproducibility, and full matches as Red, as
+  Blue, and against itself.
 - **Live Arena upload:** not yet retried for 1.1.0. The 2026-11-21 attempt
   found `https://jungle-leaderboard.pages.dev/arena/upload/` is not yet a
   separate route on the public site (it returned the leaderboard homepage;

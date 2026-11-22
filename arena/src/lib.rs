@@ -16,7 +16,7 @@ pub mod theme;
 mod guest {
     use crate::adapter::{
         choose_index, WireLevel, WireMove, WirePhase, WirePiece, WireSettings, WireSide,
-        WireSnapshot, CODE_AGENT, GAME_VERSION, MODEL, RUNTIME, TITLE,
+        WireSnapshot, CODE_AGENT, GAME_VERSION, GITHUB_URL, MODEL, RUNTIME, TITLE,
     };
     use crate::render::draw_frame;
     use jungle_engine::movegen::Piece;
@@ -122,6 +122,7 @@ mod guest {
                 game_version: GAME_VERSION.to_string(),
                 model: MODEL.to_string(),
                 code_agent: CODE_AGENT.to_string(),
+                github_url: GITHUB_URL.to_string(),
                 engine_version: jungle_engine::VERSION.to_string(),
                 runtime: RUNTIME.to_string(),
                 rules_id: jungle_engine::RULES_ID.to_string(),

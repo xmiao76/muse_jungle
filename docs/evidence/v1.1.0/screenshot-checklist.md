@@ -10,8 +10,8 @@ thumbnail size.
 
 Standalone (release/index.html via file://):
 - [x] loading-or-menu-early: status line is truthful ("Ready — pick your game and start" once the engine answers). Start is disabled until then.
-- [x] menu (1280×720, 390×844, 720×600): segmented radio controls and a styled AI-vs-AI switch, with no native selects. The identity block wraps at word boundaries on phones.
-- [x] arena-download: the filename and full SHA-256 are readable, and the upload steps are short and don't crowd the menu.
+- [x] menu (1280×720, 390×844, 720×600): segmented radio controls and a styled AI-vs-AI switch, with no native selects. The identity block wraps at word boundaries on phones, and the GitHub repository link (`https://github.com/xmiao76/muse_jungle`, the same URL `info()` reports) is readable and wraps without overflow.
+- [x] arena-download: the filename, full SHA-256 and GitHub URL are readable, and the upload steps are short and don't crowd the menu.
 - [x] help: covers the goal, moving, ranks with the rat/elephant exception, river, leaps, traps, den, controls, rank ladder, terrain legend, and keyboard & touch.
 - [x] opening: all 16 pieces show their name and rank badge, and dens, traps and river are distinct.
 - [x] selection: corner brackets and pale cream quiet-move dots (captures are red rings, so shape differs as well as colour); Undo is disabled when nothing can be undone.
@@ -44,4 +44,6 @@ pieces are not meant to be read.
 
 Reviewed: Claude Opus 5.5 (Claude Code), 2026-11-21. Final visual sign-off
 is the repository owner's — accepted by the owner on 2026-11-22 on the basis
-of that review.
+of that review. The set was regenerated the same day for the `github-url`
+contract update and the changed menu/arena-download shots were re-reviewed
+in DeepSeek Harness.

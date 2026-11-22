@@ -65,6 +65,7 @@ test("single-file HTML: self-contained, payload hashes match artifacts", async (
   assert.equal(sha256(arenaEmbedded), sha256(componentBytes));
   assert.equal(info.sha256, sha256(componentBytes), "injected SHA-256 is the file's");
   assert.equal(info.info.rulesId, "desktop-jungle-v1");
+  assert.equal(info.info.githubUrl, "https://github.com/xmiao76/muse_jungle");
 
   // Boot the app on the embedded engine bytes and play the Red opening.
   globalThis.__jungleArenaInfo = { ...info, bytesB64: "stub" };
@@ -93,6 +94,9 @@ test("single-file HTML: self-contained, payload hashes match artifacts", async (
       "menu shows the component's own title + game-version",
     );
     assert.match(els["menu-info"].textContent, /meta-muse-wonder/);
+    assert.equal(els["github-link"].hidden, false);
+    assert.equal(els["github-link"].href, info.info.githubUrl);
+    assert.match(els["github-link"].textContent, /xmiao76\/muse_jungle/);
     assert.equal(els["arena-box"].hidden, false);
     assert.match(els["arena-info"].textContent, new RegExp(info.sha256));
     els["setup-difficulty"].value = "easy";
@@ -150,6 +154,7 @@ test("generated single-file bundle executes and plays its opening", async (t) =>
     await ticks(60);
     const els = doc.els;
     assert.match(els["menu-info"].textContent, /Muse Jungle /);
+    assert.equal(els["github-link"].href, "https://github.com/xmiao76/muse_jungle");
     assert.equal(els["arena-box"].hidden, false);
     assert.equal(globalThis.__jungleTransport.usingFallback, true, "Node has no Worker; generated bundle uses its embedded fallback");
 

@@ -162,7 +162,8 @@ try {
   const info = game.info();
   el("meta").textContent =
     `${info.title} ${info.gameVersion} · model ${info.model} · code agent ${info.codeAgent} · ` +
-    `engine ${info.engineVersion} · ${info.runtime} · rules ${info.rulesId} ${info.rulesDigest.slice(0, 12)}…`;
+    `GitHub ${info.githubUrl} · engine ${info.engineVersion} · ${info.runtime} · ` +
+    `rules ${info.rulesId} ${info.rulesDigest.slice(0, 12)}…`;
   game.render(toWire(createGame("red")), false, 1000);
 } catch (e) {
   el("meta").textContent = `failed to load (run tools/build_conformance.sh): ${e && e.message || e}`;

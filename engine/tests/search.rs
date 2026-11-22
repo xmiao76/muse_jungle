@@ -60,6 +60,32 @@ fn search_respects_time_budget() {
 }
 
 #[test]
+fn hard_request_deadline_returns_before_the_request_ceiling() {
+    use jungle_engine::search::{
+        clock_ms, find_best_move_before_deadline, Difficulty, HARD_REQUEST_BUDGET_MS,
+        HARD_RETURN_RESERVE_MS,
+    };
+    use std::time::Instant;
+
+    assert_eq!(HARD_REQUEST_BUDGET_MS, 1_000);
+    assert_eq!(HARD_RETURN_RESERVE_MS, 50);
+    assert_eq!(Difficulty::Hard.budget(), (16, 950));
+
+    let s = State::new();
+    let t0 = Instant::now();
+    let m = find_best_move_before_deadline(&s, 64, clock_ms() + 200).expect("move");
+    let dt = t0.elapsed().as_millis();
+    assert!(dt < 225, "request deadline overran: {dt}ms");
+    assert!(jungle_engine::movegen::gen_moves(&s).contains(&m));
+
+    // Already expired: legal fallback promptly, never a fresh full search.
+    let t0 = Instant::now();
+    let m = find_best_move_before_deadline(&s, 64, 1).expect("legal fallback");
+    assert!(t0.elapsed().as_millis() < 50, "expired deadline was not prompt");
+    assert!(jungle_engine::movegen::gen_moves(&s).contains(&m));
+}
+
+#[test]
 fn hard_preset_terminates_with_legal_move() {
     // Preset plumbing: full Hard budget on a small clock still returns
     // quickly with a legal move (depth cap 8, 300ms clock here).

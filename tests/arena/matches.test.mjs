@@ -100,6 +100,8 @@ test("fixture opponent always returns index 0 and renders a distinct board", { t
   fixt.init({ seat: "red", difficulty: "medium", seed: 1 });
   rel.init({ seat: "red", difficulty: "medium", seed: 1 });
   assert.equal(fixt.info().title, "Fixture Index-0");
+  assert.equal(fixt.info().githubUrl, "https://github.com/xmiao76/muse_jungle");
+  assert.equal(rel.info().githubUrl, "https://github.com/xmiao76/muse_jungle");
   const g = createGame("red");
   const legal = legalMoves(g.board, "red");
   assert.equal(fixt.chooseMove(toWire(g), legal, 1000), 0);

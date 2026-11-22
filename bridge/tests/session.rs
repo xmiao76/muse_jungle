@@ -75,6 +75,20 @@ fn ai_move_deterministic_capped() {
 }
 
 #[test]
+fn ai_move_before_deadline_applies_one_legal_ply() {
+    use jungle_engine::search::clock_ms;
+    let mut s = Session::new();
+    s.set_difficulty(Difficulty::Hard);
+    assert!(s.ai_move_before_deadline(clock_ms() + 200).is_some());
+    assert_eq!(s.status().plies, 1);
+
+    let mut expired = Session::new();
+    expired.set_difficulty(Difficulty::Hard);
+    assert!(expired.ai_move_before_deadline(1).is_some());
+    assert_eq!(expired.status().plies, 1);
+}
+
+#[test]
 fn first_side_and_difficulty() {
     let mut s = Session::new();
     s.new_game(Side::Bottom);

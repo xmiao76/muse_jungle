@@ -5,7 +5,10 @@
 
 use jungle_engine::game::Game;
 use jungle_engine::movegen::{Move, Piece, Side};
-use jungle_engine::search::{find_best_move_with_context, Difficulty, SearchContext};
+use jungle_engine::search::{
+    clock_ms, find_best_move_before_deadline_with_context, find_best_move_with_context, Difficulty,
+    SearchContext, HARD_REQUEST_BUDGET_MS,
+};
 
 pub mod rpc;
 
@@ -166,9 +169,35 @@ impl Session {
     }
 
     /// AI move at the session difficulty (clock-bounded: not deterministic).
+    /// Hard anchors its one-second request budget at this call when the
+    /// shell did not supply an earlier deadline.
     pub fn ai_move(&mut self) -> Option<MoveDto> {
+        if self.difficulty == Difficulty::Hard {
+            return self
+                .ai_move_before_deadline(clock_ms().saturating_add(HARD_REQUEST_BUDGET_MS));
+        }
         let (depth, ms) = self.difficulty.budget();
         self.ai_move_capped(depth, ms)
+    }
+
+    /// AI move against an absolute shell-request deadline (epoch ms, the
+    /// `Date.now()` domain). Worker/queue time already spent counts
+    /// against it; an expired deadline still applies a legal fallback.
+    pub fn ai_move_before_deadline(&mut self, deadline_epoch_ms: u64) -> Option<MoveDto> {
+        if self.game.is_terminal() {
+            return None;
+        }
+        let (depth, _) = self.difficulty.budget();
+        let context = SearchContext::new(self.game.since_capture, self.game.position_hashes());
+        let m = find_best_move_before_deadline_with_context(
+            &self.game.state,
+            depth,
+            deadline_epoch_ms,
+            context,
+        )?;
+        self.record_capture(m);
+        self.game.apply(m);
+        Some(MoveDto::of(m))
     }
 
     /// AI move with explicit limits; `time_ms <= 0` is fully deterministic.

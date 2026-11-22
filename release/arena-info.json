@@ -1,12 +1,13 @@
 {
   "filename": "jungle-muse-1.1.0.wasm",
-  "sha256": "135c09c768f65abcab3745435e3e37ed3a556225b77f5f7e110293263d7146ba",
-  "size": 83509,
+  "sha256": "b3df07984b22499048a3c301670919f8d0e0c7bbe30310f601521040c00960fc",
+  "size": 83530,
   "info": {
     "title": "Muse Jungle",
     "gameVersion": "1.1.0",
     "model": "Claude Opus 5.5 + meta-muse-wonder-full-1.0-contributor",
     "codeAgent": "Claude Code + DeepSeek Harness",
+    "githubUrl": "https://github.com/xmiao76/muse_jungle",
     "engineVersion": "0.2.0",
     "runtime": "Rust (wasm32-unknown-unknown) + wit-bindgen",
     "rulesId": "desktop-jungle-v1",

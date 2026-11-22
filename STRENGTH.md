@@ -267,6 +267,8 @@ Windows 10, 8 logical CPUs, Node 26, 6-7 concurrent shards.
 | 20 | **final suite**: 1 s-deadline stress @500k, self-play, 8 concurrent shards on 8 logical CPUs | 500k | 16 | 42.2% | −54.7 [−190.6, +65.7] | 9/32 | 22/32 games ended in a per-move timeout under shard contention; see timing note below |
 | 21 | metadata-only rebuild `135c09c7` (combined `info()` attribution) vs measured release `b4bd7758` | 20k | 200 | 50.0% | +0.0 [+0.0, +0.0] | 162/400 | identical games: all 200 pairs 1–1 |
 | 21b | same | 100k | 60 | 50.0% | +0.0 [+0.0, +0.0] | 52/120 | identical games: all 60 pairs 1–1 |
+| 22 | WIT `github-url` rebuild `b3df0798` vs shipped `135c09c7` | 20k | 200 | 50.0% | +0.0 [+0.0, +0.0] | 162/400 | identical games: all 200 pairs 1–1 |
+| 22b | same | 100k | 60 | 50.0% | +0.0 [+0.0, +0.0] | 52/120 | identical games: all 60 pairs 1–1 |
 
 Stop rule reached: the minimum gate is met by a wide margin (row 12) and
 the last candidates (T2, E4c, E3b) were rejected in a row. The engine is
@@ -285,7 +287,20 @@ Harness`): shipped SHA-256 `135c09c7…`, 83,509 bytes. Rows 21/21b play the
 two binaries against each other (260 pairs, all 1–1 with outcome mixes
 identical to rows 16/16b), so the rows 17–20 measurements carry over to the
 shipped bytes; admission (52 checks), all test suites, and the Chrome/Edge
-`file://` smoke were re-run on the rebuilt artifacts and pass. All plan strength gates pass with wide margins, and the
+`file://` smoke were re-run on the rebuilt artifacts and pass.
+
+Requirement update (2026-11-22, same game version 1.1.0 at the owner's
+direction): the WIT metadata record gained the required `github-url` field
+and standalone Hard moved from a 1.8 s search deadline to a one-second
+shell-request ceiling (950 ms search + 50 ms return reserve; the shell
+passes an absolute `deadlineEpochMs` so worker/queue time counts). The
+rebuilt component `b3df0798` (83,530 bytes) played identical games to the
+`135c09c7` component it replaces in rows 22/22b, as expected: no
+node-budget search code changed. Admission is now 55 checks. Standalone
+timing after the change (`tools/bench_standalone.mjs`, shell-style
+deadlines, 40 moves from the opening): Hard p50/p95/max 951/958/963 ms —
+every request inside the 1,000 ms ceiling; Medium 43/123/132 ms; Easy
+3/9/14 ms. All plan strength gates pass with wide margins, and the
 difficulty ordering is Easy < Medium < Hard head-to-head (rows 19/19b). There
 were no forfeits in any row 17–19 match (the harness per-move deadline there
 is the Arena default of 5 s). Idle-machine timings afterwards (single

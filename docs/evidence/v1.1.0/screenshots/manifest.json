@@ -1,8 +1,8 @@
 {
   "version": "1.1.0",
   "build": "release/index.html",
-  "buildSha256": "0da70c7fcc772655e0deef5ab721e523e8db4c93785a462046074c07dddb166f",
-  "browser": "C:/Program Files/Google/Chrome/Application/chrome.exe",
+  "buildSha256": "b286d30a58efb5ab8687411aa4d0f82ed5b0d5e53b43a774d4de7898128e58b7",
+  "browser": "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe",
   "shots": [
     {
       "file": "loading-or-menu-early.png",
@@ -184,6 +184,6 @@
   ],
   "component": {
     "file": "jungle-muse-1.1.0.wasm",
-    "sha256": "b4bd7758dbb34c12b15884232db1e2b036388bfcfd9414cfd903003fbc7f7bac"
+    "sha256": "b3df07984b22499048a3c301670919f8d0e0c7bbe30310f601521040c00960fc"
   }
 }

@@ -3,8 +3,8 @@
 // deps: {
 //   doc: { getElementById(id) }, canvas, ctx (2d, DPR transform applied by us),
 //   transport: { invoke(method, params) }, sfx: Sfx instance,
-//   raf: fn(cb), now: () => ms, timer: (fn, ms) => id,
-//   matchMedia: (q) => ({matches}) | null,
+//   raf: fn(cb), now: () => ms, epochNow: () => epoch ms (Date.now domain),
+//   timer: (fn, ms) => id, matchMedia: (q) => ({matches}) | null,
 // }
 
 import { BridgeClient, encodeMove, parseSnapshot } from "./client.js";
@@ -17,6 +17,9 @@ import { MOTION } from "./theme.js";
 
 export const SIDE_NAME = { TOP: "Blue", BOTTOM: "Red" };
 export const ANIM_MS = MOTION.moveMs;
+// Standalone Hard controls its thinking to one second per move, measured
+// from this shell's request and including worker messaging.
+export const HARD_THINK_MS = 1000;
 
 function easeInOutCubic(t) {
   return t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
@@ -61,6 +64,7 @@ export function createApp(deps) {
   const { doc, canvas, transport } = deps;
   const raf = deps.raf || ((cb) => setTimeout(() => cb(Date.now()), 16));
   const now = deps.now || (() => Date.now());
+  const epochNow = deps.epochNow || (() => Date.now());
   const timer = deps.timer || ((fn, ms) => setTimeout(fn, ms));
   const reducedMotion = (() => {
     try {
@@ -405,7 +409,10 @@ export function createApp(deps) {
     const tok = ++S.aiToken;
     let res;
     try {
-      res = await client.aiMove({});
+      const opts = S.difficulty === "hard"
+        ? { deadlineEpochMs: epochNow() + HARD_THINK_MS }
+        : {};
+      res = await client.aiMove(opts);
     } catch (err) {
       if (tok !== S.aiToken) return; // superseded by new game
       S.thinking = false;
@@ -612,9 +619,21 @@ export function createApp(deps) {
   }
 
   function paintArena() {
+    const link = el("github-link");
+    link.hidden = true;
     const ai = arenaInfo();
     if (!ai || !ai.info) return;
-    el("arena-info").textContent = `${ai.filename}\nSHA-256 ${ai.sha256}`;
+    const githubUrl = ai.info.githubUrl;
+    const githubOk = typeof githubUrl === "string" &&
+      /^https:\/\/github\.com\/[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?\/[A-Za-z0-9._-]+\/?$/.test(githubUrl);
+    if (githubOk) {
+      link.href = githubUrl;
+      link.textContent = `GitHub repository — ${githubUrl}`;
+      link.hidden = false;
+    }
+    el("arena-info").textContent =
+      `${ai.filename}\nSHA-256 ${ai.sha256}` +
+      (githubOk ? `\nGitHub ${githubUrl}` : "");
     el("arena-box").hidden = false;
   }
 

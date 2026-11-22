@@ -72,6 +72,33 @@ fn full_session_script() {
 }
 
 #[test]
+fn ai_move_deadline_epoch_is_forwarded_safely() {
+    use jungle_engine::search::clock_ms;
+    let mut s = Sessions::new();
+    call(&mut s, r#"{"h":0,"m":"create","p":{}}"#);
+    call(
+        &mut s,
+        r#"{"h":0,"m":"setDifficulty","p":{"difficulty":"hard"}}"#,
+    );
+    call(&mut s, r#"{"h":0,"m":"newGame","p":{"first":"TOP"}}"#);
+    let deadline = clock_ms() + 200;
+    let r = call(
+        &mut s,
+        &format!(r#"{{"h":0,"m":"aiMove","p":{{"deadlineEpochMs":{deadline}}}}}"#),
+    );
+    assert!(r.contains(r#""ok":true"#), "{r}");
+    assert!(r.contains(r#""plies":1"#), "{r}");
+
+    // An expired deadline still applies a legal fallback instead of trapping.
+    let r = call(
+        &mut s,
+        r#"{"h":0,"m":"aiMove","p":{"deadlineEpochMs":1}}"#,
+    );
+    assert!(r.contains(r#""ok":true"#), "{r}");
+    assert!(r.contains(r#""plies":2"#), "{r}");
+}
+
+#[test]
 fn sessions_are_isolated() {
     let mut s = Sessions::new();
     call(&mut s, r#"{"h":0,"m":"create","p":{}}"#);

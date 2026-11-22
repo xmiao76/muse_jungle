@@ -388,7 +388,7 @@ fn bad(reason: &str) -> J {
 /// Pure request dispatcher. Request: {"h":n,"m":"method","p":{...}}.
 /// Methods: info, setDifficulty{difficulty}, newGame{first},
 /// legalMoves{}, movesFor{r,c}, humanMove{fr,fc,tr,tc},
-/// aiMove{maxDepth?,timeMs?}, undo{}, status{}, snapshot{}.
+/// aiMove{maxDepth?,timeMs?,deadlineEpochMs?}, undo{}, status{}, snapshot{}.
 pub fn dispatch(sessions: &mut Sessions, req: &str) -> String {
     let v = match parse_json(req) {
         Some(v) => v,
@@ -468,9 +468,17 @@ pub fn dispatch(sessions: &mut Sessions, req: &str) -> String {
         "aiMove" => {
             let depth = params.get("maxDepth").and_then(|x| x.as_i64()).map(|d| d as u32);
             let ms = params.get("timeMs").and_then(|x| x.as_i64());
-            let mv = match depth {
-                Some(d) => s.ai_move_capped(d, ms.unwrap_or(-1)),
-                None => s.ai_move(),
+            // Absolute shell-request deadline (epoch ms). Explicit
+            // maxDepth remains the deterministic test override and wins.
+            let deadline = params
+                .get("deadlineEpochMs")
+                .and_then(|x| x.as_i64())
+                .filter(|&d| d > 0)
+                .map(|d| d as u64);
+            let mv = match (depth, deadline) {
+                (Some(d), _) => s.ai_move_capped(d, ms.unwrap_or(-1)),
+                (None, Some(d)) => s.ai_move_before_deadline(d),
+                (None, None) => s.ai_move(),
             };
             reply(s, true, "", mv)
         }

@@ -44,6 +44,7 @@ package jungle:arena@1.0.0 {
       game-version: string,
       model: string,
       code-agent: string,
+      github-url: string,
       engine-version: string,
       runtime: string,
       rules-id: string,

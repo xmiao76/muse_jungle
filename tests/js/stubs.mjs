@@ -142,6 +142,7 @@ export const APP_IDS = {
   "btn-start": "button",
   "btn-help": "button",
   "menu-info": "p",
+  "github-link": "a",
   "arena-box": "div",
   "btn-download-arena": "button",
   "arena-info": "p",

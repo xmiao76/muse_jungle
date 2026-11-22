@@ -25,6 +25,7 @@ function buildHarness() {
   const rafQ = [];
   const timers = [];
   let T = 1000;
+  const EPOCH = 1_760_000_000_000;
   const mock = new MockTransport();
   const app = createApp({
     doc,
@@ -34,12 +35,13 @@ function buildHarness() {
     sfx: new Sfx({}),
     raf: (cb) => { rafQ.push(cb); return rafQ.length; },
     now: () => T,
+    epochNow: () => EPOCH,
     timer: (fn) => { timers.push(fn); return timers.length; },
     matchMedia: () => ({ matches: false }),
   });
   const els = doc.els;
   return {
-    app, mock, els, log, rafQ, timers, canvas,
+    app, mock, els, log, rafQ, timers, canvas, EPOCH,
     advance: (ms) => { T += ms; },
     pumpRaf: async (t) => { const cb = rafQ.shift(); if (cb) await cb(t); },
     drainTimers: async () => { while (timers.length) await timers.shift()(); },
@@ -60,6 +62,26 @@ test("boot shows menu with engine info", async () => {
   await h.els["opt-diff-hard"].fire("click", {});
   assert.equal(h.els["setup-difficulty"].dataset.value, "hard");
   assert.equal(h.els["opt-diff-hard"].getAttribute("aria-checked"), "true");
+});
+
+test("only Hard sends a one-second request deadline", async () => {
+  for (const difficulty of ["easy", "medium", "hard"]) {
+    const h = buildHarness();
+    await h.app.boot();
+    h.els["setup-difficulty"].value = difficulty;
+    h.els["setup-first"].value = "ai"; // AI plays Red and opens
+    h.els["setup-aivai"].checked = false;
+    h.mock.aiScript.push({ move: mk(6, 6, 5, 6, "RAT", "BOTTOM") });
+    await h.click("btn-start");
+    await tick();
+    const aiCalls = h.mock.calls.filter(([method]) => method === "aiMove");
+    assert.equal(aiCalls.length, 1, difficulty);
+    if (difficulty === "hard") {
+      assert.equal(aiCalls[0][1].deadlineEpochMs, h.EPOCH + 1000);
+    } else {
+      assert.equal(aiCalls[0][1].deadlineEpochMs, undefined, difficulty);
+    }
+  }
 });
 
 test("full game flow: select, move, AI reply, capture, undo, flip, mute", async () => {

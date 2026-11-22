@@ -2,7 +2,7 @@
 
 use jungle_arena::adapter::{
     choose_index, snapshot_to_state, WireLevel, WireMove, WirePhase, WirePiece, WireSettings,
-    WireSide, WireSnapshot,
+    WireSide, WireSnapshot, GITHUB_URL,
 };
 use jungle_arena::render::{draw_frame, FRAME_BYTES};
 use jungle_engine::movegen::{gen_moves_sorted, initial_board, Piece, Side};
@@ -49,6 +49,11 @@ fn settings(seed: u32) -> WireSettings {
         difficulty: WireLevel::Medium,
         seed,
     }
+}
+
+#[test]
+fn github_url_metadata_is_the_public_repository() {
+    assert_eq!(GITHUB_URL, "https://github.com/xmiao76/muse_jungle");
 }
 
 #[test]

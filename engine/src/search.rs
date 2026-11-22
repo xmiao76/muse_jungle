@@ -16,6 +16,13 @@ use std::time::Duration;
 pub const INF: i32 = 1_000_000_000;
 pub const WIN: i32 = 100_000;
 
+/// Outer standalone Hard budget: from the shell requesting a move until the
+/// chosen move reaches the UI (jungle_prompt.md "AI thinking time").
+pub const HARD_REQUEST_BUDGET_MS: u64 = 1_000;
+/// Portion of that budget reserved for returning the result (worker/IPC
+/// messaging and UI handling) after the search aborts.
+pub const HARD_RETURN_RESERVE_MS: u64 = 50;
+
 // Host-provided millisecond clock for the browser target, where the
 // standard clock traps. The JS host passes `Date.now()` at instantiate.
 // Gated on `host-clock`: the Arena component build has no clock at all.
@@ -489,13 +496,67 @@ pub fn find_best_move_with_context(
     time_ms: i64,
     context: SearchContext<'_>,
 ) -> Option<Move> {
-    find_best_move_impl(state, max_depth, time_ms, None, None, context).best_move
+    find_best_move_impl(
+        state,
+        max_depth,
+        ClockLimit::DurationMs(time_ms),
+        None,
+        None,
+        context,
+    )
+    .best_move
+}
+
+/// Search against an absolute wall-clock request deadline (epoch ms, the
+/// `clock_ms()` / `Date.now()` domain). This is the standalone Hard path:
+/// the deadline is anchored when the shell requests the move, and the
+/// search aborts `HARD_RETURN_RESERVE_MS` early so the reply can still
+/// reach the UI inside the caller's budget. An already-expired deadline
+/// returns a legal fallback move promptly.
+pub fn find_best_move_before_deadline(
+    state: &State,
+    max_depth: u32,
+    deadline_epoch_ms: u64,
+) -> Option<Move> {
+    find_best_move_before_deadline_with_context(
+        state,
+        max_depth,
+        deadline_epoch_ms,
+        SearchContext::EMPTY,
+    )
+}
+
+pub fn find_best_move_before_deadline_with_context(
+    state: &State,
+    max_depth: u32,
+    deadline_epoch_ms: u64,
+    context: SearchContext<'_>,
+) -> Option<Move> {
+    find_best_move_impl(
+        state,
+        max_depth,
+        ClockLimit::RequestDeadlineMs(deadline_epoch_ms),
+        None,
+        None,
+        context,
+    )
+    .best_move
+}
+
+/// How a search is clock-bounded. `DurationMs` is the legacy search-relative
+/// budget (non-positive disables the clock); `RequestDeadlineMs` is an
+/// absolute shell-request deadline. Bounded Arena search uses `None`.
+#[derive(Clone, Copy)]
+enum ClockLimit {
+    None,
+    DurationMs(i64),
+    RequestDeadlineMs(u64),
 }
 
 fn find_best_move_impl(
     state: &State,
     max_depth: u32,
-    time_ms: i64,
+    clock: ClockLimit,
     node_limit: Option<u64>,
     seed: Option<u64>,
     context: SearchContext<'_>,
@@ -538,17 +599,27 @@ fn find_best_move_impl(
         // positions are visited, so the zero budget is honoured exactly.
         return early(Some(moves.as_slice()[0]), 0);
     }
-    let deadline_ms = if time_ms > 0 && HAS_CLOCK {
-        Some(clock_ms().saturating_add(time_ms as u64))
-    } else {
-        None
+    // Resolve the clock limit to an internal abort point plus the search
+    // start. A request deadline is pulled in by the return reserve so the
+    // reply can still cross worker/IPC messaging inside the caller's
+    // outer budget; an expired request deadline aborts through the normal
+    // root guard below and returns the initial legal fallback.
+    let (deadline_ms, start_ms, request_deadline) = match clock {
+        ClockLimit::DurationMs(time_ms) if time_ms > 0 && HAS_CLOCK => {
+            let now = clock_ms();
+            (Some(now.saturating_add(time_ms as u64)), Some(now), false)
+        }
+        ClockLimit::RequestDeadlineMs(epoch_ms) if HAS_CLOCK => {
+            let now = clock_ms();
+            (
+                Some(epoch_ms.saturating_sub(HARD_RETURN_RESERVE_MS)),
+                Some(now),
+                true,
+            )
+        }
+        ClockLimit::RequestDeadlineMs(_) => (None, None, true),
+        _ => (None, None, false),
     };
-    // Soft deadline: a completed iteration's score is kept, an aborted one
-    // is discarded, so overrun safety comes from the hard deadline while
-    // depth scheduling uses elapsed time. Deeper iterations typically cost
-    // several times the previous one: start one only while elapsed time is
-    // at most half the budget.
-    let start_ms = deadline_ms.map(|_| clock_ms());
     let mut tt = TranspositionTable::new_for_budget(node_limit);
     let mut killers = KillerTable::new();
     let mut history = HistoryTable::new();
@@ -576,9 +647,9 @@ fn find_best_move_impl(
     for depth in 1..=max_depth {
         if let (Some(dl), Some(start)) = (deadline_ms, start_ms) {
             let elapsed = clock_ms().saturating_sub(start);
-            // Soft deadline at two thirds of the hard one: start another
-            // iteration only while there is a realistic chance to finish it.
-            // (Hard 1.8 s budget -> no new depth after 1.2 s.)
+            // Soft deadline at two thirds of the internal search interval:
+            // start another iteration only while there is a realistic
+            // chance to finish it.
             if depth > 1 && elapsed.saturating_mul(3) > dl.saturating_sub(start).saturating_mul(2) {
                 break;
             }
@@ -718,7 +789,13 @@ fn find_best_move_impl(
         best_move = new_best;
         best_score = new_best_score;
         depth_completed = depth;
-        if best_score >= 90000 {
+        // A proven win ends the search in every mode. In request-deadline
+        // (standalone Hard) mode a proven loss may also answer early: more
+        // searching cannot change a forced result within the completed
+        // depth. Node-budgeted search keeps its historical behavior.
+        if best_score >= MATE_THRESHOLD
+            || (request_deadline && best_score <= -MATE_THRESHOLD)
+        {
             break;
         }
         // No post-depth early stop: the pre-depth soft rule schedules the
@@ -745,18 +822,22 @@ pub enum Difficulty {
 }
 
 impl Difficulty {
-    /// Standalone (timed) presets: (max depth, hard deadline ms).
+    /// Standalone (timed) presets: (max depth, search deadline ms).
     ///
     /// Documented weakening rule — only Easy and Medium are weakened, and
     /// only by search depth/time: Easy searches 3 plies (≤0.4 s), Medium 5
-    /// plies (≤0.8 s). Hard is full strength: no depth cap in practice (16)
-    /// and a 1.8 s hard deadline with a 1.2 s soft deadline, i.e. moves
-    /// take about 1-2 s as the product target asks.
+    /// plies (≤0.8 s). Hard is full strength within the brief's one-second
+    /// request ceiling: no depth cap in practice (16) and a 950 ms search
+    /// deadline, reserving `HARD_RETURN_RESERVE_MS` of the 1,000 ms request
+    /// budget for the reply to reach the UI.
     pub fn budget(self) -> (u32, i64) {
         match self {
             Difficulty::Easy => (3, 400),
             Difficulty::Medium => (5, 800),
-            Difficulty::Hard => (16, 1800),
+            Difficulty::Hard => (
+                16,
+                (HARD_REQUEST_BUDGET_MS - HARD_RETURN_RESERVE_MS) as i64,
+            ),
         }
     }
 
@@ -828,7 +909,14 @@ pub fn find_best_move_bounded_with_info(
         ^ state.hash
         ^ limit.wrapping_mul(0x9E37_79B9_7F4A_7C15)
         ^ difficulty.discriminant().wrapping_mul(0xBF58_476D_1CE4_E5B9);
-    find_best_move_impl(state, max_depth, 0, Some(limit), Some(mixed_seed), context)
+    find_best_move_impl(
+        state,
+        max_depth,
+        ClockLimit::None,
+        Some(limit),
+        Some(mixed_seed),
+        context,
+    )
 }
 
 /// Difficulty presets mirror the oracle; `time_ms_override` replaces the clock

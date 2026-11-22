@@ -144,6 +144,11 @@ const info = inst.info();
 check("6 rules-id exact", info.rulesId === "desktop-jungle-v1", JSON.stringify(info.rulesId));
 check("6 rules-digest exact",
   info.rulesDigest === "a0936f1eee833dd11107ed581dc7c5c2f72f0612d9fc7055c93a1d2fbb0c3d63");
+// Required shape mirrors the Arena loader: the game's public GitHub repo.
+check("6 github-url is a GitHub repository URL",
+  typeof info.githubUrl === "string" &&
+  /^https:\/\/github\.com\/[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?\/[A-Za-z0-9._-]+\/?$/.test(info.githubUrl),
+  JSON.stringify(info.githubUrl));
 for (const [k, v] of Object.entries(info)) {
   if (k !== "engineVersion") check(`6 metadata ${k} non-empty`, typeof v === "string" && v.length > 0);
   check(`6 metadata ${k} <= 160 chars, no controls`,

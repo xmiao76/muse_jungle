@@ -251,6 +251,17 @@ button:disabled { opacity: 0.45; cursor: default; }
 
 #menu-info, #arena-info { white-space: pre-line; overflow-wrap: anywhere; }
 
+.github-line { margin-top: 6px; }
+#github-link {
+  color: var(--blue-dark);
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+#github-link:focus-visible {
+  outline: 3px solid var(--focus);
+  outline-offset: 2px;
+}
+
 #game-wrap {
   display: flex;
   gap: 16px;

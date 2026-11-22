@@ -6,14 +6,14 @@
   as measured, 83,401 bytes, SHA-256
   `b4bd7758dbb34c12b15884232db1e2b036388bfcfd9414cfd903003fbc7f7bac`
   (arena 1.1.0, engine 0.2.0). All final-suite numbers below were measured on
-  these committed bytes, not on a candidate build. The **shipped** component
-  is a metadata-only rebuild of it (combined `info()` attribution), 83,509
-  bytes, SHA-256
-  `135c09c768f65abcab3745435e3e37ed3a556225b77f5f7e110293263d7146ba`,
-  proven to play identically to the measured binary in 260 paired games
-  (200 pairs @20k and 60 @100k, every pair split 1–1; `STRENGTH.md` rows
-  21/21b), with admission, all test suites, and the browser smoke re-run on
-  the rebuilt bytes.
+  these committed bytes, not on a candidate build. Two same-version rebuilds
+  followed at the owner's direction, each proven to play identically to its
+  predecessor over 260 paired games (200 pairs @20k and 60 @100k, every pair
+  split 1–1): a combined-attribution metadata rebuild
+  (`135c09c7…`, 83,509 bytes; `STRENGTH.md` rows 21/21b), then the current
+  shipped component adding the required WIT `github-url` field
+  (`b3df0798…`, 83,530 bytes; rows 22/22b). Admission, all test suites, and
+  the browser smoke were re-run on each rebuilt artifact.
 - **Baseline opponent:** frozen v1.0.0, commit `22d69d8`, tag `v1.0.0`,
   component SHA-256
   `df6805aee70d3c6028ec82589ad1827307c01b1bed9accbea53b627a23af1b94`
@@ -72,6 +72,25 @@ re-measured the exact release bytes end-to-end; its results are close to (but
 not exactly) the pre-review figures, e.g. +287.3 vs +286.5 Elo @20k and a
 null-test outcome mix of 68 den wins / 32 draws vs 64/36. Identical play at
 20k/100k must therefore not be read as a proof of identical play everywhere.
+
+## Requirement update: `github-url` + one-second standalone Hard
+
+After the final suite, the brief changed in two ways (2026-11-22; the game
+version stayed 1.1.0 at the owner's direction). First, the WIT metadata
+record gained the required `github-url` field; the rebuilt component
+(`b3df0798…`) returns `https://github.com/xmiao76/muse_jungle` and passes
+the updated 55-check local admission. It played identical games to the
+previous shipped component over 260 paired games (`STRENGTH.md` rows
+22/22b), so every strength figure above carries over. Second, standalone
+Hard now controls its thinking to one second per move: the shell sends an
+absolute request deadline (`deadlineEpochMs = Date.now() + 1000`), the
+engine searches to 950 ms and reserves 50 ms for the reply to reach the UI.
+Measured with shell-style deadlines (`tools/bench_standalone.mjs`): 40
+opening moves at p50/p95/max 951/958/963 ms, and one full Hard AI-vs-AI game
+(188 plies, drawn by the no-capture rule) at 947/952/955 ms — every move
+inside the ceiling. In real browsers the first Hard reply measured 933 ms
+(Chrome) and 956 ms (Edge) from transport request to reply. The Arena
+entrant is unchanged in behaviour: clock-free, node-budget bounded.
 
 ## Candidate programme (kept / rejected)
 

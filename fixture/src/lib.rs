@@ -146,6 +146,7 @@ mod guest {
                 game_version: "1.0.0".to_string(),
                 model: "meta-muse-wonder-full-1.0-contributor".to_string(),
                 code_agent: "Claude Code".to_string(),
+                github_url: "https://github.com/xmiao76/muse_jungle".to_string(),
                 engine_version: String::new(),
                 runtime: "Rust (wasm32-unknown-unknown) + wit-bindgen (fixture)".to_string(),
                 rules_id: "desktop-jungle-v1".to_string(),
