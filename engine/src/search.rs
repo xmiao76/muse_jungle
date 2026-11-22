@@ -6,9 +6,10 @@
 //! platform-safe clock (`crate::clock_ms`, never `Instant`, which panics on
 //! the browser target). Strength impact is measured via the Elo gate.
 
-use crate::eval::evaluate;
-use crate::hash::{hash_position, FxHashMap as HashMap};
-use crate::movegen::{apply, gen_moves, is_trap, trap_owner, undo, Move, Side, State};
+use crate::eval::evaluate_with_self_mobility;
+use crate::movegen::{apply, gen_moves, gen_moves_into, undo, Move, MoveList, Side, State};
+use crate::order::MovePicker;
+use crate::tables::{HistoryTable, KillerTable, TranspositionTable};
 #[cfg(not(target_arch = "wasm32"))]
 use std::time::Duration;
 
@@ -48,77 +49,6 @@ pub fn clock_ms() -> u64 {
     }
 }
 
-#[derive(Clone, Copy)]
-struct TTEntry {
-    depth: u32,
-    value: i32,
-    flag: u8, // 0 exact, 1 lower, 2 upper
-    best: Option<Move>,
-}
-
-type Key = (i32, i32, i32, i32, u8);
-
-fn move_key(m: Move) -> Key {
-    (m.fr, m.fc, m.tr, m.tc, m.pt.rank() as u8)
-}
-
-fn order_moves(
-    state: &State,
-    moves: Vec<Move>,
-    tt_move: Option<Move>,
-    killer: Option<Move>,
-    history: &HashMap<Key, i32>,
-) -> Vec<Move> {
-    let mut scored: Vec<(i32, Move)> = moves
-        .into_iter()
-        .map(|m| {
-            let mut s = 0;
-            if tt_move == Some(m) {
-                return (20000, m);
-            }
-            let opp_den = match m.side {
-                Side::Top => (8, 3),
-                Side::Bottom => (0, 3),
-            };
-            if (m.tr, m.tc) == opp_den {
-                return (15000, m);
-            }
-            if m.cap {
-                match state.board.get(m.tr, m.tc) {
-                    Some((d_side, victim)) => {
-                        s += 1200 + (victim.rank() as i32) * 50 - (m.pt.rank() as i32) * 2;
-                        if is_trap(m.tr, m.tc) {
-                            if let Some(owner) = trap_owner(m.tr, m.tc) {
-                                if owner != d_side {
-                                    s += 400;
-                                }
-                            }
-                        }
-                    }
-                    None => s += 800,
-                }
-                s += history.get(&move_key(m)).copied().unwrap_or(0) / 4;
-            } else if m.jump {
-                s += 600 + history.get(&move_key(m)).copied().unwrap_or(0) / 8;
-            } else {
-                s += history.get(&move_key(m)).copied().unwrap_or(0);
-            }
-            if killer == Some(m) {
-                s += 900;
-            }
-            let before =
-                (m.fr - opp_den.0).abs() + (m.fc - opp_den.1).abs();
-            let after = (m.tr - opp_den.0).abs() + (m.tc - opp_den.1).abs();
-            if after < before {
-                s += (before - after) * 8;
-            }
-            (s, m)
-        })
-        .collect();
-    scored.sort_by(|a, b| b.0.cmp(&a.0));
-    scored.into_iter().map(|(_, m)| m).collect()
-}
-
 fn is_tactical(_state: &State, m: Move) -> bool {
     if m.cap || m.jump {
         return true;
@@ -130,9 +60,53 @@ fn is_tactical(_state: &State, m: Move) -> bool {
     (m.tr - opp_den.0).abs() + (m.tc - opp_den.1).abs() <= 1
 }
 
+/// True when `side` has a piece one step from the enemy den. Every den
+/// neighbour is land and the den is never occupied by its owner, so that
+/// piece wins by entering on `side`'s move; nothing can block it, the only
+/// defence is to capture the intruder first.
+fn can_enter_enemy_den(board: &crate::movegen::Board, side: Side) -> bool {
+    let (dr, dc, inner) = match side {
+        Side::Top => (8, 3, 7),
+        Side::Bottom => (0, 3, 1),
+    };
+    [(dr, dc - 1), (dr, dc + 1), (inner, dc)]
+        .iter()
+        .any(|&(r, c)| matches!(board.get(r, c), Some((s, _)) if s == side))
+}
+
+/// Game-history context that cannot be derived from a bare board:
+/// plies since the last capture and hashes of positions already reached
+/// (including the search root as the last entry when supplied by Game or a
+/// validated Arena replay). Search treats a repeated position as drawish
+/// as a heuristic; only the 100-quiet-ply horizon is a rules terminal.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct SearchContext<'a> {
+    pub since_capture: u32,
+    pub prior_hashes: &'a [u64],
+}
+
+impl<'a> SearchContext<'a> {
+    pub const EMPTY: SearchContext<'static> = SearchContext {
+        since_capture: 0,
+        prior_hashes: &[],
+    };
+
+    pub fn new(since_capture: u32, prior_hashes: &'a [u64]) -> Self {
+        Self {
+            since_capture,
+            prior_hashes,
+        }
+    }
+}
+
 pub struct Ctx {
     pub deadline_ms: Option<u64>,
     pub nodes: u64,
+    prior_hashes: Vec<u64>,
+    path_hashes: Vec<u64>,
+    /// Side to move at the search root: draws are scored with contempt
+    /// relative to it (see `draw_score`).
+    root_side: Side,
     /// Hard ceiling on visited positions (root, leaves and repeats all
     /// count). Admission is checked *before* a node increments the counter,
     /// so the recorded count can never exceed this value.
@@ -152,6 +126,22 @@ impl Ctx {
             }
         }
         Ok(())
+    }
+
+    /// Score of a drawn/drawish node for `side_to_move`. The root side
+    /// treats a draw as slightly worse than an even position (contempt), so
+    /// it keeps playing for progress when the position is balanced or
+    /// better, and still prefers a draw to a clearly losing line.
+    fn draw_score(&self, side_to_move: Side) -> i32 {
+        if side_to_move == self.root_side {
+            -DRAW_CONTEMPT
+        } else {
+            DRAW_CONTEMPT
+        }
+    }
+
+    fn is_repeated(&self, hash: u64) -> bool {
+        self.prior_hashes.contains(&hash) || self.path_hashes.contains(&hash)
     }
 
     #[inline]
@@ -176,52 +166,112 @@ pub struct SearchInfo {
     pub score: i32,
 }
 
+const MATE_THRESHOLD: i32 = WIN - 10_000;
+/// Draw contempt in eval units. Candidate E5a (contempt 30) was measured
+/// at -9.6 Elo [-25.3, +6.1] over 200 paired games at 20k nodes and
+/// rejected (STRENGTH.md), so draws score as even again.
+pub const DRAW_CONTEMPT: i32 = 0;
+// Measured and rejected (STRENGTH.md, v1.1 programme), code removed:
+// E5b late-move reductions, E5c reverse futility pruning, E6 +1 ply
+// den-threat extension. Kept: E4b den-threat quiescence, E7b partial-
+// iteration root move.
+
+fn to_tt_value(value: i32, ply: u32) -> i32 {
+    if value > MATE_THRESHOLD {
+        value + ply as i32
+    } else if value < -MATE_THRESHOLD {
+        value - ply as i32
+    } else {
+        value
+    }
+}
+
+fn from_tt_value(value: i32, ply: u32) -> i32 {
+    if value > MATE_THRESHOLD {
+        value - ply as i32
+    } else if value < -MATE_THRESHOLD {
+        value + ply as i32
+    } else {
+        value
+    }
+}
+
 fn quiescence(
     state: &mut State,
     mut alpha: i32,
     beta: i32,
-    tt: &mut HashMap<u64, TTEntry>,
-    history: &mut HashMap<Key, i32>,
+    history: &mut HistoryTable,
     ctx: &mut Ctx,
     depth: u32,
+    quiet: u32,
+    ply: u32,
 ) -> Result<i32, ()> {
     ctx.enter_node()?;
     if ctx.nodes % 3072 == 0 {
         ctx.check()?;
     }
-    // Terminal: winner relative to side to move, like the oracle.
+    // Terminal scores are ply-adjusted exactly like negamax, so a win found
+    // at the quiescence horizon never outranks a faster win found earlier.
     if let Some(w) = crate::movegen::winner(&state.board) {
-        return Ok(if w == state.side { WIN } else { -WIN });
+        return Ok(if w == state.side {
+            WIN - ply as i32
+        } else {
+            -WIN + ply as i32
+        });
     }
-    let moves = gen_moves(state);
+    let mut moves = MoveList::new();
+    gen_moves_into(state, &mut moves);
     if moves.is_empty() {
-        return Ok(0);
+        // No legal move (immobilization, incl. elimination) loses, as in
+        // negamax and the canonical adjudication order.
+        return Ok(-WIN + ply as i32);
     }
-    let stand_pat = evaluate(&state.board, state.side);
-    if stand_pat >= beta {
-        return Ok(beta);
+    if quiet >= crate::game::DRAW_PLIES {
+        return Ok(ctx.draw_score(state.side));
     }
-    if alpha < stand_pat {
-        alpha = stand_pat;
+    if can_enter_enemy_den(&state.board, state.side) {
+        return Ok(WIN - (ply as i32 + 1));
     }
-    if depth >= MAX_QDEPTH {
-        return Ok(alpha);
+    let stand_pat = evaluate_with_self_mobility(&state.board, state.side, moves.len());
+    // Standing pat assumes a quiet move exists that keeps the evaluation;
+    // with an enemy piece one step from our den only a capture (or our own
+    // den entry) avoids losing next ply, so the tactical moves must decide.
+    let threatened = depth < MAX_QDEPTH && can_enter_enemy_den(&state.board, state.side.opposite());
+    if !threatened {
+        if stand_pat >= beta {
+            return Ok(beta);
+        }
+        if alpha < stand_pat {
+            alpha = stand_pat;
+        }
+        if depth >= MAX_QDEPTH {
+            return Ok(alpha);
+        }
     }
-    let mut tacticals: Vec<Move> = moves
-        .into_iter()
-        .filter(|m| is_tactical(state, *m))
-        .collect();
+    let mut tacticals = MoveList::new();
+    for mv in moves.as_slice() {
+        if is_tactical(state, *mv) {
+            tacticals.push(*mv);
+        }
+    }
     if tacticals.is_empty() {
-        return Ok(stand_pat);
+        return Ok(if threatened {
+            -WIN + (ply as i32 + 2)
+        } else {
+            stand_pat
+        });
     }
-    tacticals = order_moves(state, tacticals, None, None, history);
-    if tacticals.len() > 12 {
-        tacticals.truncate(12);
-    }
-    for mv in tacticals {
+    let mut picker = MovePicker::new(state, tacticals, None, None, history);
+    let mut searched = 0;
+    while let Some(mv) = picker.next_move() {
+        if searched >= 12 && !threatened {
+            break;
+        }
+        searched += 1;
         ctx.check()?;
         let cap = apply(state, mv);
-        let score = match quiescence(state, -beta, -alpha, tt, history, ctx, depth + 1) {
+        let next_quiet = if cap.is_some() { 0 } else { quiet + 1 };
+        let score = match quiescence(state, -beta, -alpha, history, ctx, depth + 1, next_quiet, ply + 1) {
             Ok(v) => -v,
             Err(e) => {
                 undo(state, mv, cap);
@@ -235,7 +285,7 @@ fn quiescence(
         if score > alpha {
             alpha = score;
         }
-        if depth > 4 {
+        if depth > 4 && !threatened {
             break;
         }
     }
@@ -246,13 +296,47 @@ fn quiescence(
 fn negamax(
     state: &mut State,
     depth: u32,
-    mut alpha: i32,
+    alpha: i32,
     beta: i32,
-    tt: &mut HashMap<u64, TTEntry>,
-    killers: &mut HashMap<u32, Move>,
-    history: &mut HashMap<Key, i32>,
+    tt: &mut TranspositionTable,
+    killers: &mut KillerTable,
+    history: &mut HistoryTable,
     ctx: &mut Ctx,
     ply: u32,
+    quiet: u32,
+) -> Result<i32, ()> {
+    let repeated = ctx.is_repeated(state.hash);
+    ctx.path_hashes.push(state.hash);
+    let result = negamax_inner(
+        state,
+        depth,
+        alpha,
+        beta,
+        tt,
+        killers,
+        history,
+        ctx,
+        ply,
+        quiet,
+        repeated,
+    );
+    ctx.path_hashes.pop();
+    result
+}
+
+#[allow(clippy::too_many_arguments)]
+fn negamax_inner(
+    state: &mut State,
+    depth: u32,
+    mut alpha: i32,
+    beta: i32,
+    tt: &mut TranspositionTable,
+    killers: &mut KillerTable,
+    history: &mut HistoryTable,
+    ctx: &mut Ctx,
+    ply: u32,
+    quiet: u32,
+    repeated: bool,
 ) -> Result<i32, ()> {
     ctx.enter_node()?;
     if ctx.nodes % 2048 == 0 {
@@ -265,37 +349,98 @@ fn negamax(
             -WIN + ply as i32
         });
     }
-    if depth == 0 {
-        return quiescence(state, alpha, beta, tt, history, ctx, 0);
+    if quiet < crate::game::DRAW_PLIES && can_enter_enemy_den(&state.board, state.side) {
+        // Exact: the den entry wins next ply, ahead of any repetition.
+        return Ok(WIN - (ply as i32 + 1));
     }
-    let h = hash_position(&state.board, state.side);
+    if repeated || quiet >= crate::game::DRAW_PLIES {
+        // Immobilization/elimination outrank the quiet-ply draw. Repetition
+        // itself is only a drawish search heuristic, not a game result.
+        if gen_moves(state).is_empty() {
+            return Ok(-WIN + ply as i32);
+        }
+        return Ok(ctx.draw_score(state.side));
+    }
+    if depth == 0 {
+        return quiescence(state, alpha, beta, history, ctx, 0, quiet, ply);
+    }
+    let h = state.hash;
     let mut beta = beta;
-    if let Some(e) = tt.get(&h).copied() {
+    let tt_entry = tt.probe(h);
+    if let Some(e) = tt_entry {
         if e.depth >= depth {
+            let value = from_tt_value(e.value, ply);
             match e.flag {
-                0 => return Ok(e.value),
-                1 => alpha = alpha.max(e.value),
-                _ => beta = beta.min(e.value),
+                0 => return Ok(value),
+                1 => alpha = alpha.max(value),
+                _ => beta = beta.min(value),
             }
             if alpha >= beta {
-                return Ok(e.value);
+                return Ok(value);
             }
         }
     }
-    let entry_best = tt.get(&h).and_then(|e| e.best);
-    let moves = gen_moves(state);
+    let entry_best = tt_entry.and_then(|e| e.best);
+    let mut moves = MoveList::new();
+    gen_moves_into(state, &mut moves);
     if moves.is_empty() {
         return Ok(-WIN + ply as i32);
     }
-    let killer = killers.get(&ply).copied();
-    let moves = order_moves(state, moves, entry_best, killer, history);
+    let killer = killers.get(ply);
+    let mut picker = MovePicker::new(state, moves, entry_best, killer, history);
     let mut best_val = -INF;
     let mut best_move = None;
     let orig_alpha = alpha;
-    for mv in moves {
+    let mut first_move = true;
+    while let Some(mv) = picker.next_move() {
         let cap = apply(state, mv);
-        let val = match negamax(state, depth - 1, -beta, -alpha, tt, killers, history, ctx, ply + 1)
-        {
+        let next_quiet = if cap.is_some() { 0 } else { quiet + 1 };
+        let searched = if first_move {
+            negamax(
+                state,
+                depth - 1,
+                -beta,
+                -alpha,
+                tt,
+                killers,
+                history,
+                ctx,
+                ply + 1,
+                next_quiet,
+            )
+        } else {
+            // Principal-variation search: prove later moves fail low with a
+            // null window first, and only pay for a full-window re-search
+            // when one actually raises alpha.
+            match negamax(
+                state,
+                depth - 1,
+                -alpha - 1,
+                -alpha,
+                tt,
+                killers,
+                history,
+                ctx,
+                ply + 1,
+                next_quiet,
+            ) {
+                Ok(v) if -v > alpha && -v < beta => negamax(
+                    state,
+                    depth - 1,
+                    -beta,
+                    -alpha,
+                    tt,
+                    killers,
+                    history,
+                    ctx,
+                    ply + 1,
+                    next_quiet,
+                ),
+                other => other,
+            }
+        };
+        first_move = false;
+        let val = match searched {
             Ok(v) => -v,
             Err(e) => {
                 undo(state, mv, cap);
@@ -310,15 +455,13 @@ fn negamax(
         if val > alpha {
             alpha = val;
             if !mv.cap && !mv.jump {
-                let k = move_key(mv);
-                *history.entry(k).or_insert(0) += (depth * depth) as i32;
+                history.add(mv, depth.saturating_mul(depth) as i32);
             }
         }
         if alpha >= beta {
             if !mv.cap {
                 killers.insert(ply, mv);
-                let k = move_key(mv);
-                *history.entry(k).or_insert(0) += (depth * depth) as i32;
+                history.add(mv, depth.saturating_mul(depth) as i32);
             }
             break;
         }
@@ -330,25 +473,23 @@ fn negamax(
     } else {
         0
     };
-    let replace = tt.get(&h).map(|e| depth >= e.depth).unwrap_or(true);
-    if replace {
-        tt.insert(
-            h,
-            TTEntry {
-                depth,
-                value: best_val,
-                flag,
-                best: best_move,
-            },
-        );
-    }
+    tt.store(h, depth, to_tt_value(best_val, ply), flag, best_move);
     Ok(best_val)
 }
 
 /// Fixed-depth-or-time search. `time_ms <= 0` means no clock: fully
 /// deterministic, used by pins and parity matches.
 pub fn find_best_move(state: &State, max_depth: u32, time_ms: i64) -> Option<Move> {
-    find_best_move_impl(state, max_depth, time_ms, None, None).best_move
+    find_best_move_with_context(state, max_depth, time_ms, SearchContext::EMPTY)
+}
+
+pub fn find_best_move_with_context(
+    state: &State,
+    max_depth: u32,
+    time_ms: i64,
+    context: SearchContext<'_>,
+) -> Option<Move> {
+    find_best_move_impl(state, max_depth, time_ms, None, None, context).best_move
 }
 
 fn find_best_move_impl(
@@ -357,12 +498,14 @@ fn find_best_move_impl(
     time_ms: i64,
     node_limit: Option<u64>,
     seed: Option<u64>,
+    context: SearchContext<'_>,
 ) -> SearchInfo {
-    let mut moves = gen_moves(state);
+    let mut moves = MoveList::new();
+    gen_moves_into(state, &mut moves);
     if let Some(seed) = seed {
-        // Seeded root order: `order_moves` uses a stable sort, so equal
-        // scores resolve in this (reproducible) shuffled order.
-        crate::rng::SplitMix64::new(seed).shuffle(&mut moves);
+        // Seeded root order: the picker is stable for equal scores, so ties
+        // resolve in this reproducible shuffled order.
+        crate::rng::SplitMix64::new(seed).shuffle(moves.as_mut_slice());
     }
     let early_nodes = match node_limit {
         Some(0) => 0,
@@ -379,13 +522,13 @@ fn find_best_move_impl(
         return early(None, 0);
     }
     if moves.len() == 1 {
-        return early(Some(moves[0]), 0);
+        return early(Some(moves.as_slice()[0]), 0);
     }
     let opp_den = match state.side {
         Side::Top => (8, 3),
         Side::Bottom => (0, 3),
     };
-    for mv in &moves {
+    for mv in moves.as_slice() {
         if (mv.tr, mv.tc) == opp_den {
             return early(Some(*mv), WIN);
         }
@@ -393,7 +536,7 @@ fn find_best_move_impl(
     if node_limit == Some(0) {
         // Direct-policy fallback permitted by the Arena contract: no search
         // positions are visited, so the zero budget is honoured exactly.
-        return early(Some(moves[0]), 0);
+        return early(Some(moves.as_slice()[0]), 0);
     }
     let deadline_ms = if time_ms > 0 && HAS_CLOCK {
         Some(clock_ms().saturating_add(time_ms as u64))
@@ -406,23 +549,37 @@ fn find_best_move_impl(
     // several times the previous one: start one only while elapsed time is
     // at most half the budget.
     let start_ms = deadline_ms.map(|_| clock_ms());
-    let mut tt: HashMap<u64, TTEntry> = HashMap::default();
-    let mut killers: HashMap<u32, Move> = HashMap::default();
-    let mut history: HashMap<Key, i32> = HashMap::default();
+    let mut tt = TranspositionTable::new_for_budget(node_limit);
+    let mut killers = KillerTable::new();
+    let mut history = HistoryTable::new();
     let mut ctx = Ctx {
         deadline_ms,
         // The root position itself is a visited node under a budget.
         nodes: if node_limit.is_some() { 1 } else { 0 },
+        prior_hashes: {
+            // Positions before the last capture hold more pieces than any
+            // position the search can reach, so only the quiet tail (at
+            // most 101 entries) can ever repeat; this bounds the per-node
+            // scan whatever history the caller supplies.
+            let keep = (context.since_capture as usize).saturating_add(1);
+            let all = context.prior_hashes;
+            all[all.len().saturating_sub(keep)..].to_vec()
+        },
+        path_hashes: vec![state.hash],
+        root_side: state.side,
         node_limit,
     };
     let mut work = state.clone();
-    let mut best_move = moves[0];
+    let mut best_move = moves.as_slice()[0];
     let mut best_score = -INF;
     let mut depth_completed = 0;
     for depth in 1..=max_depth {
         if let (Some(dl), Some(start)) = (deadline_ms, start_ms) {
             let elapsed = clock_ms().saturating_sub(start);
-            if depth > 1 && elapsed.saturating_mul(2) > dl.saturating_sub(start) {
+            // Soft deadline at two thirds of the hard one: start another
+            // iteration only while there is a realistic chance to finish it.
+            // (Hard 1.8 s budget -> no new depth after 1.2 s.)
+            if depth > 1 && elapsed.saturating_mul(3) > dl.saturating_sub(start).saturating_mul(2) {
                 break;
             }
         }
@@ -433,28 +590,39 @@ fn find_best_move_impl(
             alpha = best_score - 50;
             beta = best_score + 50;
         }
-        let ordered = order_moves(&work, moves.clone(), Some(best_move), None, &history);
+        let mut picker = MovePicker::new(&work, moves.clone(), Some(best_move), None, &history);
         let mut new_best = best_move;
         let mut new_best_score = -INF;
         let mut failed = false;
         let mut res = Ok(());
-        for (i, mv) in ordered.iter().enumerate() {
+        // Last root move whose score beat the running lower bound: within
+        // this iteration it is proven better than every move before it.
+        let mut proven: Option<Move> = None;
+        let mut i = 0;
+        while let Some(mv) = picker.next_move() {
+            let is_first = i == 0;
+            i += 1;
             if let Some(dl) = deadline_ms {
                 if clock_ms() + 20 > dl {
                     res = Err(());
                     break;
                 }
             }
-            let cap = apply(&mut work, *mv);
+            let cap = apply(&mut work, mv);
+            let next_quiet = if cap.is_some() {
+                0
+            } else {
+                context.since_capture.saturating_add(1)
+            };
             // negamax returns opponent-relative values (side already flipped);
             // the single negation below converts to our perspective.
-            let val = if i == 0 {
-                negamax(&mut work, depth - 1, -beta, -alpha, &mut tt, &mut killers, &mut history, &mut ctx, 1)
+            let val = if is_first {
+                negamax(&mut work, depth - 1, -beta, -alpha, &mut tt, &mut killers, &mut history, &mut ctx, 1, next_quiet)
             } else {
-                match negamax(&mut work, depth - 1, -alpha - 1, -alpha, &mut tt, &mut killers, &mut history, &mut ctx, 1) {
+                match negamax(&mut work, depth - 1, -alpha - 1, -alpha, &mut tt, &mut killers, &mut history, &mut ctx, 1, next_quiet) {
                     Ok(v) => {
                         if -v > alpha && -v < beta {
-                            negamax(&mut work, depth - 1, -beta, -alpha, &mut tt, &mut killers, &mut history, &mut ctx, 1)
+                            negamax(&mut work, depth - 1, -beta, -alpha, &mut tt, &mut killers, &mut history, &mut ctx, 1, next_quiet)
                         } else {
                             Ok(v)
                         }
@@ -465,26 +633,31 @@ fn find_best_move_impl(
             let val = match val {
                 Ok(v) => -v,
                 Err(_) => {
-                    undo(&mut work, *mv, cap);
+                    undo(&mut work, mv, cap);
                     res = Err(());
                     break;
                 }
             };
-            undo(&mut work, *mv, cap);
+            undo(&mut work, mv, cap);
             if val > new_best_score {
                 new_best_score = val;
-                new_best = *mv;
+                new_best = mv;
             }
             if val > alpha {
                 alpha = val;
+                proven = Some(mv);
             }
             if alpha >= beta {
                 break;
             }
         }
-        if res.is_err() {
+        let aborted_main = res.is_err();
+        if aborted_main {
             failed = true;
         }
+        let main_failed_high = windowed && new_best_score >= best_score + 50;
+        let main_best = new_best;
+        let mut research_proven: Option<Move> = None;
         // FIX vs oracle: re-search only on a genuine window failure, i.e. the
         // best score fell at or outside the aspiration window. (The oracle's
         // `new_best_score <= alpha` check is tautological after alpha was
@@ -493,24 +666,33 @@ fn find_best_move_impl(
             let mut alpha = -INF;
             let beta = INF;
             new_best_score = -INF;
-            for mv in &ordered {
+            picker.reset();
+            while let Some(mv) = picker.next_move() {
                 if ctx.check().is_err() {
                     failed = true;
                     break;
                 }
-                let cap = apply(&mut work, *mv);
-                match negamax(&mut work, depth - 1, -beta, -alpha, &mut tt, &mut killers, &mut history, &mut ctx, 1) {
+                let cap = apply(&mut work, mv);
+                let next_quiet = if cap.is_some() {
+                    0
+                } else {
+                    context.since_capture.saturating_add(1)
+                };
+                match negamax(&mut work, depth - 1, -beta, -alpha, &mut tt, &mut killers, &mut history, &mut ctx, 1, next_quiet) {
                     Ok(v) => {
                         let v = -v;
-                        undo(&mut work, *mv, cap);
+                        undo(&mut work, mv, cap);
                         if v > new_best_score {
                             new_best_score = v;
-                            new_best = *mv;
+                            new_best = mv;
                         }
-                        alpha = alpha.max(v);
+                        if v > alpha {
+                            alpha = v;
+                            research_proven = Some(mv);
+                        }
                     }
                     Err(_) => {
-                        undo(&mut work, *mv, cap);
+                        undo(&mut work, mv, cap);
                         failed = true;
                         break;
                     }
@@ -518,6 +700,19 @@ fn find_best_move_impl(
             }
         }
         if failed {
+            // Partial-iteration root move (E7b): a fail-high root move is
+            // trusted even if the full-window re-search was cut short;
+            // after a fail-low only moves the re-search itself proved count.
+            let partial = if aborted_main {
+                proven
+            } else if main_failed_high {
+                Some(main_best)
+            } else {
+                research_proven
+            };
+            if let Some(mv) = partial {
+                best_move = mv;
+            }
             break;
         }
         best_move = new_best;
@@ -531,8 +726,8 @@ fn find_best_move_impl(
         // (its partial result is discarded above, the last completed depth
         // stands). Idling away the budget here is what the soft rule fixes.
     }
-    if !moves.contains(&best_move) {
-        best_move = moves[0];
+    if !moves.as_slice().contains(&best_move) {
+        best_move = moves.as_slice()[0];
     }
     SearchInfo {
         best_move: Some(best_move),
@@ -550,15 +745,18 @@ pub enum Difficulty {
 }
 
 impl Difficulty {
-    /// Measured depth costs (native, opening): d5 ≈ 39ms, d6 ≈ 85ms,
-    /// d7 ≈ 290ms, d8 ≈ 900ms; midgame is cheaper (fewer pieces). Caps are
-    /// backstops — the soft deadline usually returns much earlier — while
-    /// depths are what buy strength. Easy stays shallow on purpose.
+    /// Standalone (timed) presets: (max depth, hard deadline ms).
+    ///
+    /// Documented weakening rule — only Easy and Medium are weakened, and
+    /// only by search depth/time: Easy searches 3 plies (≤0.4 s), Medium 5
+    /// plies (≤0.8 s). Hard is full strength: no depth cap in practice (16)
+    /// and a 1.8 s hard deadline with a 1.2 s soft deadline, i.e. moves
+    /// take about 1-2 s as the product target asks.
     pub fn budget(self) -> (u32, i64) {
         match self {
-            Difficulty::Easy => (3, 700),
-            Difficulty::Medium => (6, 2000),
-            Difficulty::Hard => (8, 5000),
+            Difficulty::Easy => (3, 400),
+            Difficulty::Medium => (5, 800),
+            Difficulty::Hard => (16, 1800),
         }
     }
 
@@ -596,7 +794,23 @@ pub fn find_best_move_bounded(
     node_budget: u32,
     seed: u32,
 ) -> Option<Move> {
-    find_best_move_bounded_with_info(state, difficulty, node_budget, seed).best_move
+    find_best_move_bounded_with_context(
+        state,
+        difficulty,
+        node_budget,
+        seed,
+        SearchContext::EMPTY,
+    )
+}
+
+pub fn find_best_move_bounded_with_context(
+    state: &State,
+    difficulty: Difficulty,
+    node_budget: u32,
+    seed: u32,
+    context: SearchContext<'_>,
+) -> Option<Move> {
+    find_best_move_bounded_with_info(state, difficulty, node_budget, seed, context).best_move
 }
 
 /// Bounded search plus its observable counters. `info.nodes` is accepted as
@@ -606,14 +820,15 @@ pub fn find_best_move_bounded_with_info(
     difficulty: Difficulty,
     node_budget: u32,
     seed: u32,
+    context: SearchContext<'_>,
 ) -> SearchInfo {
     let (max_depth, cap) = difficulty.node_caps();
     let limit = (node_budget as u64).min(cap);
     let mixed_seed = (seed as u64)
-        ^ hash_position(&state.board, state.side)
+        ^ state.hash
         ^ limit.wrapping_mul(0x9E37_79B9_7F4A_7C15)
         ^ difficulty.discriminant().wrapping_mul(0xBF58_476D_1CE4_E5B9);
-    find_best_move_impl(state, max_depth, 0, Some(limit), Some(mixed_seed))
+    find_best_move_impl(state, max_depth, 0, Some(limit), Some(mixed_seed), context)
 }
 
 /// Difficulty presets mirror the oracle; `time_ms_override` replaces the clock
@@ -623,6 +838,53 @@ pub fn search_with_difficulty(
     diff: Difficulty,
     time_ms_override: Option<i64>,
 ) -> Option<Move> {
+    search_with_difficulty_context(state, diff, time_ms_override, SearchContext::EMPTY)
+}
+
+pub fn search_with_difficulty_context(
+    state: &State,
+    diff: Difficulty,
+    time_ms_override: Option<i64>,
+    context: SearchContext<'_>,
+) -> Option<Move> {
     let (d, t) = diff.budget();
-    find_best_move(state, d, time_ms_override.unwrap_or(t))
+    find_best_move_with_context(state, d, time_ms_override.unwrap_or(t), context)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::movegen::{Board, Piece};
+
+    fn ctx() -> Ctx {
+        Ctx {
+            deadline_ms: None,
+            nodes: 0,
+            prior_hashes: Vec::new(),
+            path_hashes: Vec::new(),
+            root_side: Side::Bottom,
+            node_limit: None,
+        }
+    }
+
+    #[test]
+    fn quiescence_scores_an_unanswerable_den_threat_two_plies_deep() {
+        // Bottom to move at ply 5; Top's cat sits on (7,3), one step from
+        // Bottom's den, and no Bottom piece can capture it or reach Top's
+        // den. Bottom plays anything, Top enters at ply 7: the value must
+        // match what negamax reports for the same line, -(WIN - 7).
+        let mut board = Board { sq: [None; 63] };
+        board.set(7, 3, Some((Side::Top, Piece::Cat)));
+        board.set(0, 6, Some((Side::Top, Piece::Rat)));
+        board.set(2, 0, Some((Side::Bottom, Piece::Dog)));
+        let mut state = State::from_board(board, Side::Bottom);
+        let mut history = HistoryTable::new();
+        let mut c = ctx();
+        let v = quiescence(&mut state, -INF, INF, &mut history, &mut c, 0, 0, 5).expect("no limit");
+        assert_eq!(v, -WIN + 7);
+        // The side next to the enemy den scores the exact win-in-1.
+        let mut top = State::from_board(state.board.clone(), Side::Top);
+        let v = quiescence(&mut top, -INF, INF, &mut history, &mut c, 0, 0, 5).expect("no limit");
+        assert_eq!(v, WIN - 6);
+    }
 }

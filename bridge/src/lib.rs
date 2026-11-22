@@ -5,7 +5,7 @@
 
 use jungle_engine::game::Game;
 use jungle_engine::movegen::{Move, Piece, Side};
-use jungle_engine::search::{find_best_move, Difficulty};
+use jungle_engine::search::{find_best_move_with_context, Difficulty, SearchContext};
 
 pub mod rpc;
 
@@ -176,7 +176,8 @@ impl Session {
         if self.game.is_terminal() {
             return None;
         }
-        let m = find_best_move(&self.game.state, max_depth, time_ms)?;
+        let context = SearchContext::new(self.game.since_capture, self.game.position_hashes());
+        let m = find_best_move_with_context(&self.game.state, max_depth, time_ms, context)?;
         self.record_capture(m);
         self.game.apply(m);
         Some(MoveDto::of(m))

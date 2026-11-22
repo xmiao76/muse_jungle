@@ -40,22 +40,45 @@ pub struct Game {
     pub plies: u32,
     pub since_capture: u32,
     hist: Vec<(Move, Square, u32)>,
+    position_hashes: Vec<u64>,
 }
 
 impl Game {
     pub fn new() -> Game {
+        let state = State::new();
+        let hash = state.hash;
         Game {
-            state: State::new(),
+            state,
             plies: 0,
             since_capture: 0,
             hist: Vec::new(),
+            position_hashes: vec![hash],
         }
     }
 
     pub fn new_game(first: Side) -> Game {
         let mut g = Game::new();
-        g.state.side = first;
+        g.state.set_side(first);
+        g.position_hashes[0] = g.state.hash;
         g
+    }
+
+    /// Construct a game around an arbitrary position. Search repetition
+    /// context starts at this position; no earlier history is invented.
+    pub fn from_state(state: State, since_capture: u32) -> Game {
+        let hash = state.hash;
+        Game {
+            state,
+            plies: 0,
+            since_capture,
+            hist: Vec::new(),
+            position_hashes: vec![hash],
+        }
+    }
+
+    /// Hashes for the initial position and after every committed ply.
+    pub fn position_hashes(&self) -> &[u64] {
+        &self.position_hashes
     }
 
     pub fn legal_moves(&self) -> Vec<Move> {
@@ -69,6 +92,7 @@ impl Game {
     pub fn apply(&mut self, m: Move) {
         let captured = crate::movegen::apply(&mut self.state, m);
         self.hist.push((m, captured, self.since_capture));
+        self.position_hashes.push(self.state.hash);
         self.plies += 1;
         if captured.is_some() {
             self.since_capture = 0;
@@ -80,6 +104,7 @@ impl Game {
     pub fn undo(&mut self) -> Option<Move> {
         let (m, captured, since_capture) = self.hist.pop()?;
         crate::movegen::undo(&mut self.state, m, captured);
+        self.position_hashes.pop();
         self.since_capture = since_capture;
         self.plies -= 1;
         Some(m)

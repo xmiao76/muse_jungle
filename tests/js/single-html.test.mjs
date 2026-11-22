@@ -14,6 +14,7 @@ import { Sfx } from "../../ui/js/audio.js";
 import { createWasmTransport } from "../../ui/js/wasm-transport.js";
 import { createSingleTransport, decodeB64 } from "../../ui/js/single-main.js";
 import { makeDocument, makeCanvas, APP_IDS } from "./stubs.mjs";
+import { computeLayout } from "../../ui/js/layout.js";
 
 const REPO = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const HTML_PATH = join(REPO, "release", "index.html");
@@ -160,14 +161,16 @@ test("generated single-file bundle executes and plays its opening", async (t) =>
     assert.equal(els["screen-game"].hidden, false);
     assert.match(els["turn-label"].textContent, /Red \(you\) to move/);
 
-    // Generated bootstrap fit() lays out an 800x752 canvas: sq=80, origin 120,16.
-    const sq = 80;
-    const center = (r, c) => ({ clientX: 120 + (c + 0.5) * sq, clientY: 16 + (r + 0.5) * sq });
-    await canvas.fire("click", center(6, 6));
+    // Generated bootstrap fit() lays out an 800x752 canvas.
+    const L = computeLayout(800, 752);
+    const center = (r, c) => ({ clientX: L.x + (c + 0.5) * L.sq, clientY: L.y + (r + 0.5) * L.sq });
+    await canvas.fire("pointerdown", { button: 0, ...center(6, 6) });
     await ticks(20);
-    await canvas.fire("click", center(5, 6));
+    await canvas.fire("pointerdown", { button: 0, ...center(5, 6) });
     await ticks(80);
-    assert.match(els["move-list"].textContent, /6,6-5,6:RAT:0:0/);
+    // Human-readable notation is shown; the wire move is kept in the title.
+    assert.match(els["move-list"].textContent, /Rat g3-g4/);
+    assert.match(els["move-list"].innerHTML, /title="6,6-5,6:RAT:0:0"/);
   } finally {
     for (const [key, desc] of saved) {
       if (desc) Object.defineProperty(globalThis, key, desc);

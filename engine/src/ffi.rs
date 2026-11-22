@@ -40,7 +40,7 @@ pub extern "C" fn jungle_state_free(p: *mut State) {
 pub extern "C" fn jungle_reset(p: *mut State, first: i32) {
     with_state(p, (), |s| {
         *s = State::new();
-        s.side = if first == 1 { Side::Bottom } else { Side::Top };
+        s.set_side(if first == 1 { Side::Bottom } else { Side::Top });
     });
 }
 
@@ -127,8 +127,10 @@ pub extern "C" fn jungle_load(p: *mut State, board_ascii: *const u8, side: i32) 
         sq[i] = Some((side, pt));
     }
     with_state(p, 0, |s| {
-        s.board = Board { sq };
-        s.side = if side == 1 { Side::Bottom } else { Side::Top };
+        *s = State::from_board(
+            Board { sq },
+            if side == 1 { Side::Bottom } else { Side::Top },
+        );
         1
     })
 }

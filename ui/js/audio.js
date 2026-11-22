@@ -51,6 +51,39 @@ export class Sfx {
     }
   }
 
+  select() {
+    if (this.muted) return;
+    const ctx = this.ensure();
+    if (ctx) blip(ctx, 740, 0.05, "sine", 0.08);
+  }
+
+  jump() {
+    if (this.muted) return;
+    const ctx = this.ensure();
+    if (ctx) {
+      blip(ctx, 380, 0.1, "sine", 0.12);
+      blip(ctx, 640, 0.14, "sine", 0.14, 0.07);
+    }
+  }
+
+  illegal() {
+    if (this.muted) return;
+    const ctx = this.ensure();
+    if (ctx) blip(ctx, 140, 0.14, "square", 0.08);
+  }
+
+  lose() {
+    if (this.muted) return;
+    const ctx = this.ensure();
+    if (ctx) [392, 330, 262].forEach((f, i) => blip(ctx, f, 0.2, "triangle", 0.16, i * 0.13));
+  }
+
+  draw() {
+    if (this.muted) return;
+    const ctx = this.ensure();
+    if (ctx) [330, 330].forEach((f, i) => blip(ctx, f, 0.18, "triangle", 0.14, i * 0.16));
+  }
+
   move() {
     if (this.muted) return;
     const ctx = this.ensure();

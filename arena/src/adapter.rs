@@ -3,13 +3,13 @@
 //! types into these. No panics and no `unwrap` on host-supplied data: a
 //! trap inside `choose-move` forfeits the game.
 
-use jungle_engine::movegen::{gen_moves_sorted, Board, Piece, Side, State};
-use jungle_engine::search::{find_best_move_bounded, Difficulty};
+use jungle_engine::movegen::{apply, gen_moves_sorted, initial_board, Board, Piece, Side, State};
+use jungle_engine::search::{find_best_move_bounded_with_context, Difficulty, SearchContext};
 
 pub const TITLE: &str = "Muse Jungle";
 pub const GAME_VERSION: &str = env!("CARGO_PKG_VERSION");
-pub const MODEL: &str = "meta-muse-wonder-full-1.0-contributor";
-pub const CODE_AGENT: &str = "Claude Code";
+pub const MODEL: &str = "Claude Opus 5.5 + meta-muse-wonder-full-1.0-contributor";
+pub const CODE_AGENT: &str = "Claude Code + DeepSeek Harness";
 pub const RUNTIME: &str = "Rust (wasm32-unknown-unknown) + wit-bindgen";
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -115,10 +115,42 @@ pub fn snapshot_to_state(snapshot: &WireSnapshot) -> State {
             board.sq[i] = Some((p.owner.to_engine(), p.kind));
         }
     }
-    State {
-        board,
-        side: snapshot.to_play.to_engine(),
+    State::from_board(board, snapshot.to_play.to_engine())
+}
+
+/// Derive prior position hashes only when the snapshot history exactly
+/// replays from the canonical opening to the supplied board/side/quiet
+/// counter. Any mismatch or oversized history safely yields just the
+/// current hash; search still gets the authoritative quiet counter.
+pub fn derive_prior_hashes(snapshot: &WireSnapshot, state: &State) -> Vec<u64> {
+    let fallback = vec![state.hash];
+    if snapshot.history.len() != snapshot.rev as usize || snapshot.history.len() > 4096 {
+        return fallback;
     }
+    let mut replay = State::from_board(initial_board(), snapshot.first_side.to_engine());
+    let mut hashes = vec![replay.hash];
+    let mut quiet = 0u32;
+    for wire in &snapshot.history {
+        if wire.src >= 63 || wire.dst >= 63 {
+            return fallback;
+        }
+        let Some(mv) = gen_moves_sorted(&replay)
+            .into_iter()
+            .find(|m| m.src_dst() == (wire.src, wire.dst))
+        else {
+            return fallback;
+        };
+        let captured = apply(&mut replay, mv);
+        quiet = if captured.is_some() { 0 } else { quiet + 1 };
+        hashes.push(replay.hash);
+    }
+    if replay.board.sq != state.board.sq
+        || replay.side != state.side
+        || quiet != snapshot.no_capture_plies
+    {
+        return fallback;
+    }
+    hashes
 }
 
 /// Choose an index into the referee's exact legal list. The engine picks a
@@ -135,11 +167,14 @@ pub fn choose_index(
         return 0;
     }
     let state = snapshot_to_state(snapshot);
-    let best = find_best_move_bounded(
+    let prior_hashes = derive_prior_hashes(snapshot, &state);
+    let context = SearchContext::new(snapshot.no_capture_plies, &prior_hashes);
+    let best = find_best_move_bounded_with_context(
         &state,
         settings.difficulty.to_difficulty(),
         node_budget,
         settings.seed,
+        context,
     );
     if let Some(mv) = best {
         let want = mv.src_dst();

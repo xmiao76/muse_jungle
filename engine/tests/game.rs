@@ -116,10 +116,7 @@ fn water_rat_cannot_capture_land_rat() {
     let mut board = Board { sq: [None; 63] };
     board.set(3, 1, Some((Side::Top, Piece::Rat))); // water
     board.set(3, 0, Some((Side::Bottom, Piece::Rat))); // land
-    let s = State {
-        board,
-        side: Side::Top,
-    };
+    let s = State::from_board(board, Side::Top);
     let caps: Vec<_> = gen_moves(&s).into_iter().filter(|m| m.cap).collect();
     assert!(caps.is_empty(), "water rat must not capture ashore: {caps:?}");
     // Swimming and coming ashore quietly stay legal.
@@ -138,10 +135,7 @@ fn land_rat_cannot_capture_water_rat() {
     let mut board = Board { sq: [None; 63] };
     board.set(3, 0, Some((Side::Bottom, Piece::Rat))); // land
     board.set(3, 1, Some((Side::Top, Piece::Rat))); // water
-    let s = State {
-        board,
-        side: Side::Bottom,
-    };
+    let s = State::from_board(board, Side::Bottom);
     let caps: Vec<_> = gen_moves(&s).into_iter().filter(|m| m.cap).collect();
     assert!(caps.is_empty(), "land rat must not take the swimmer: {caps:?}");
 }
@@ -152,10 +146,7 @@ fn water_rat_can_capture_water_rat() {
     let mut board = Board { sq: [None; 63] };
     board.set(3, 1, Some((Side::Top, Piece::Rat))); // water
     board.set(3, 2, Some((Side::Bottom, Piece::Rat))); // water
-    let s = State {
-        board,
-        side: Side::Top,
-    };
+    let s = State::from_board(board, Side::Top);
     let caps: Vec<_> = gen_moves(&s).into_iter().filter(|m| m.cap).collect();
     assert_eq!(caps.len(), 1);
     assert_eq!((caps[0].tr, caps[0].tc), (3, 2));

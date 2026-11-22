@@ -104,7 +104,7 @@ function bundle(relPaths, label) {
 
 function assertBundleCoverage() {
   const included = new Set([
-    "coords.js", "layout.js", "pieces.js", "renderer.js", "audio.js",
+    "theme.js", "coords.js", "layout.js", "pieces.js", "notation.js", "renderer.js", "audio.js",
     "client.js", "wasm-transport.js", "worker-client.js", "main.js",
     "single-main.js", "bootstrap.js", "worker-handler.js", "single-worker-shell.js",
   ]);
@@ -164,9 +164,11 @@ syntaxCheck(workerBundle, "single-worker-check.js");
 
 const mainBundle = bundle(
   [
+    "ui/js/theme.js",
     "ui/js/coords.js",
     "ui/js/layout.js",
     "ui/js/pieces.js",
+    "ui/js/notation.js",
     "ui/js/renderer.js",
     "ui/js/audio.js",
     "ui/js/client.js",

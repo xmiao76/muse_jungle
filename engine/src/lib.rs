@@ -7,6 +7,7 @@
 //! `eval` (symmetric static evaluation), `search` (bounded iterative
 //! deepening), `ffi` (C ABI for harnesses; consumers use `bridge` instead).
 
+pub mod distance;
 pub mod eval;
 // The legacy C ABI is for native/test harnesses and the clocked standalone
 // core module. Exclude it from the clock-free Arena component build.
@@ -15,8 +16,10 @@ pub mod ffi;
 pub mod game;
 pub mod hash;
 pub mod movegen;
+pub mod order;
 pub mod rng;
 pub mod search;
+pub mod tables;
 
 /// Engine crate version (reported as Arena `engine-version`).
 pub const VERSION: &str = match option_env!("CARGO_PKG_VERSION") {

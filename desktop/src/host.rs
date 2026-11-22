@@ -10,10 +10,8 @@ use jungle_bridge::Session;
 use jungle_engine::movegen::{Piece, Side};
 use jungle_engine::search::Difficulty;
 
-pub const ENGINE_VERSION: &str = match option_env!("CARGO_PKG_VERSION") {
-    Some(v) => v,
-    None => "0.1.0-dev",
-};
+/// The same engine crate version the Arena component reports.
+pub const ENGINE_VERSION: &str = jungle_engine::VERSION;
 pub const BACKEND: &str = "tauri-native";
 
 fn side_name(s: Side) -> String {

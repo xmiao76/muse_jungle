@@ -4,6 +4,7 @@
 // web replaces it with the worker client (Phase 4).
 import { createApp } from "./main.js";
 import { Sfx } from "./audio.js";
+import { FRAME_RATIO, PAD } from "./layout.js";
 
 const canvas = document.getElementById("board");
 // Accessing localStorage itself can throw (file://, private mode); the Sfx
@@ -40,7 +41,11 @@ function fit() {
   const colW = col ? col.clientWidth : 0;
   const wide = window.innerWidth > 760;
   const vw = Math.max(320, colW > 100 ? colW : window.innerWidth - (wide ? 268 : 0) - 48);
-  const vh = Math.max(320, window.innerHeight - 48);
+  // Never make the canvas taller than the portrait board needs at this
+  // width: on phones the board is width-bound and extra height is dead air.
+  const boardAspect = (9 + 2 * FRAME_RATIO) / (7 + 2 * FRAME_RATIO);
+  const vhNeeded = Math.ceil((vw - 2 * PAD) * boardAspect) + 2 * PAD;
+  const vh = Math.max(320, Math.min(window.innerHeight - 48, vhNeeded));
   app.resize(vw, vh, dpr);
 }
 

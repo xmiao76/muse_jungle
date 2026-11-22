@@ -48,6 +48,20 @@ test("sounds are silent until unmuted-and-available, then play", () => {
   assert.ok(log.length >= n + 2); // capture schedules two blips
 });
 
+test("extended palette: select, jump, illegal, lose, draw all schedule", () => {
+  const log = [];
+  const sfx = new Sfx({ ctxFactory: stubCtxFactory(log), storage: memStorage() });
+  for (const fn of ["select", "jump", "illegal", "lose", "draw"]) {
+    const n = log.length;
+    sfx[fn]();
+    assert.ok(log.length > n, `${fn} schedules a blip`);
+  }
+  sfx.setMuted(true);
+  const n = log.length;
+  for (const fn of ["select", "jump", "illegal", "lose", "draw"]) sfx[fn]();
+  assert.equal(log.length, n); // all silent while muted
+});
+
 test("mute persists across instances", () => {
   const storage = memStorage();
   const a = new Sfx({ storage });

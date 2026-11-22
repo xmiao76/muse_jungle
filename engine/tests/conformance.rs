@@ -36,10 +36,7 @@ fn sparse(pieces: &[(u8, &str)]) -> State {
         let (s, a) = spec.split_once(':').unwrap();
         board.sq[*sq as usize] = Some((side(s), piece(a)));
     }
-    State {
-        board,
-        side: Side::Bottom,
-    }
+    State::from_board(board, Side::Bottom)
 }
 
 fn legal(state: &State, src: u8, dst: u8) -> bool {
@@ -282,19 +279,13 @@ fn adjudication_table() {
 
 #[test]
 fn opening_handshake() {
-    let red_first = State {
-        board: initial_board(),
-        side: Side::Bottom,
-    };
+    let red_first = State::from_board(initial_board(), Side::Bottom);
     let red_moves = gen_moves_sorted(&red_first);
     assert_eq!(red_moves.len(), 24);
     assert_eq!(red_moves[0].src_dst(), (42, 35));
     assert_eq!(red_moves[23].src_dst(), (62, 61));
 
-    let blue_first = State {
-        board: initial_board(),
-        side: Side::Top,
-    };
+    let blue_first = State::from_board(initial_board(), Side::Top);
     let blue_moves = gen_moves_sorted(&blue_first);
     assert_eq!(blue_moves.len(), 24);
     assert_eq!(blue_moves[0].src_dst(), (0, 1));

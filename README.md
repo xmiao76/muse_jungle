@@ -13,14 +13,14 @@ The complete brief is [`jungle_prompt.md`](jungle_prompt.md).
 | Output | What you do | What runs |
 |---|---|---|
 | Standalone web game | Open the hosted site (below), choose difficulty and who moves first (playing Red), and play against the AI. | `ui/` + the Rust engine compiled to a core WebAssembly module in a Web Worker. |
-| Local test page, [`release/index.html`](release/index.html) | **Double-click it** (`file://`) — no server, no network, no build — and play the full game. Its **Download Arena .wasm** button saves the exact release component bytes. | One HTML file (322 KiB) with CSS/JS and both Wasm binaries embedded; engine in a Blob-URL worker (main-thread fallback). |
-| Arena entrant, [`release/jungle-muse-1.0.0.wasm`](release/jungle-muse-1.0.0.wasm) | Upload this one file on the Jungle Arena's Upload page, wait for every admission stage to pass, then pick **Play in left seat** or **Play in right seat**. | WebAssembly Component Model binary implementing `jungle:arena/competitor@1.0.0` (`wit/jungle.wit`) — strategy, renderer and art inside; imports only `display`. |
+| Local test page, [`release/index.html`](release/index.html) | **Double-click it** (`file://`) — no server, no network, no build — and play the full game. Its **Download Arena .wasm** button saves the exact release component bytes. | One HTML file (325 KiB) with CSS/JS and both Wasm binaries embedded; engine in a Blob-URL worker (main-thread fallback). |
+| Arena entrant, [`release/jungle-muse-1.1.0.wasm`](release/jungle-muse-1.1.0.wasm) | Upload this one file on the Jungle Arena's Upload page, wait for every admission stage to pass, then pick **Play in left seat** or **Play in right seat**. | WebAssembly Component Model binary implementing `jungle:arena/competitor@1.0.0` (`wit/jungle.wit`) — strategy, renderer and art inside; imports only `display`. |
 
 SHA-256 (also in [`release/SHA256.txt`](release/SHA256.txt)):
 
 ```
-df6805aee70d3c6028ec82589ad1827307c01b1bed9accbea53b627a23af1b94  jungle-muse-1.0.0.wasm
-6547db8173cd4926e961aa7a289e23500fcfefb02a0036aa05330cdfcfaa684f  index.html
+135c09c768f65abcab3745435e3e37ed3a556225b77f5f7e110293263d7146ba  jungle-muse-1.1.0.wasm
+1ed336025f41aea3fb17fbab0ba07fa5e1a1dfe2bf3431c469f97170ae0972c4  index.html
 ```
 
 Rules identity: `desktop-jungle-v1`, digest
@@ -32,9 +32,15 @@ gated by `python tools/check_rules_digest.py`).
 
 Original game built with **Muse Spark** via **Muse Code** (CLI). The
 Arena release (game version 1.0.0) was built with
-**meta-muse-wonder-full-1.0-contributor** via **Claude Code** — the same
-identity the component reports from `info()` (title *Muse Jungle*,
-engine 0.1.0, runtime `Rust (wasm32-unknown-unknown) + wit-bindgen`).
+**meta-muse-wonder-full-1.0-contributor** via **Claude Code**. Game
+version 1.1.0: engine strengthening and the UI redesign were led by
+**Claude Opus 5.5** via **Claude Code** (UI work partly by Muse/DeepSeek
+models), and final measurement, verification, and release finishing were
+done by **muse-wonder-full-1.0-contributor** via **DeepSeek Harness** —
+the component reports this combined identity from `info()` (model
+`Claude Opus 5.5 + meta-muse-wonder-full-1.0-contributor`, code agent
+`Claude Code + DeepSeek Harness`, title *Muse Jungle*, engine 0.2.0,
+runtime `Rust (wasm32-unknown-unknown) + wit-bindgen`).
 All engine, AI, and GUI source is newly written for this application per the task requirements.
 
 ## Shared Codebase: Desktop + Web From One Core
@@ -58,7 +64,7 @@ desktop/  Tauri shell (native speed) + host.rs session views, tested anywhere
 ui/js/    shared UI: main, renderer, client, wasm/worker transports,
           single-file entry (single-main.js)
 public/   built static site (gitignored) — this dir alone goes to Pages
-release/  committed artifacts: jungle-muse-1.0.0.wasm, index.html, arena-info.json, SHA256.txt
+release/  committed artifacts: jungle-muse-1.1.0.wasm, index.html, arena-info.json, SHA256.txt
 ```
 
 ```bash
@@ -88,7 +94,7 @@ python -m pytest -q               # Python oracle
   extract, copy `wasm-tools(.exe)` to `tools/bin/`. CI does the same.
 - jco: `@bytecodealliance/jco-transpile 0.24.0`, dev-only in `tools/arena/`
   (`npm install` there once; `package-lock.json` committed). Node 22 in CI.
-- Verify any release file: `tools/bin/wasm-tools component wit release/jungle-muse-1.0.0.wasm`
+- Verify any release file: `tools/bin/wasm-tools component wit release/jungle-muse-1.1.0.wasm`
   must print exactly one import (`jungle:arena/display@1.0.0`) and one
   export (`jungle:arena/game@1.0.0`); `node tools/check_admission.mjs`
   runs the full Arena admission checklist locally.
@@ -124,7 +130,7 @@ locally instead, see Verification.)
 **Double-click `release/index.html`** — the complete game in one file,
 playable from `file://` with no server and no network. Red moves first;
 by default you play Red. Its menu shows the Arena file's identity and
-SHA-256, and **Download Arena .wasm** saves `jungle-muse-1.0.0.wasm`
+SHA-256, and **Download Arena .wasm** saves `jungle-muse-1.1.0.wasm`
 byte-identically for upload to the Arena.
 
 Alternatively (Windows), double-click `packaging\run_web_local.bat` — it
@@ -165,21 +171,45 @@ Rules per [Wikipedia — Jungle (board_game)](https://en.wikipedia.org/wiki/Jung
 
 ## Controls
 
-- **Menu** — choose AI difficulty (easy/medium/hard), who moves first
-  playing Red (you, by default; or the AI, giving you Blue), and optional
-  **AI vs AI watch game**. The menu shows model, code agent, engine
-  version, runtime and rules identity, plus **Download Arena .wasm** with
-  the file's SHA-256 and upload instructions.
-- **Flip Board** — rotates the visual board 180° for display only; does not change game state, side to move, or move history.
-- **Board interaction:**
-  - Click your piece → corner brackets + dots for quiet moves (red-ringed captures).
-  - Click a dot/ring to move. Right-click or clicking the same piece again cancels selection.
-  - Last move highlighted in gold; hover shows subtle light.
-- **Side panel:** shows whose turn (with a color chip), piece counts, move list, captured tray, and thinking indicator.
-- **End dialog** on game end; **Rematch** to restart.
+- **Menu** — pick AI strength (Easy / Medium / Hard) and who moves first:
+  *You play Red, move first* (default) or *AI plays Red; you play Blue*,
+  plus an optional **Watch AI vs AI** toggle. The menu shows the model,
+  code agent, engine version, runtime and rules identity, and the
+  **Download Arena .wasm** card with the file's SHA-256 and upload steps.
+  Start stays disabled until the engine has answered; a failed load shows
+  the reason and a **Retry engine** button.
+- **Mouse / touch** — tap or click one of your animals: corner brackets
+  mark it, pale dots mark quiet moves and red rings mark captures. Tap a
+  dot/ring to move; tap the piece again (or right-click) to cancel. Hover
+  light appears only with a fine pointer.
+- **Keyboard** — Tab to the board, arrow keys move the white cursor,
+  Enter/Space selects and moves, Esc cancels or closes a dialog.
+  Shortcuts: **U** undo, **F** flip, **M** mute, **H** help.
+- **Flip board** rotates the view 180° only; game state, sides and move
+  order never change. Coordinates (files a–g, ranks 1–9) stay in the
+  unflipped numbering used by the move list.
+- **Side panel** — turn chip, piece counts and rank balance, the selected
+  animal's details, readable move history (`Rat g3-g4`, `Tiger a4xd4 (Dog)`,
+  `den!`; the wire move is in each entry's tooltip), and captured animals
+  grouped by side.
+- **Undo** (Human vs AI) takes back moves until it is your turn again; it
+  is disabled while the AI is thinking and in AI-vs-AI.
+- **Result card** shows the winner and the reason (den, no animals left,
+  no legal move, or 100 plies without a capture) with Rematch / Menu.
+
+### Difficulty (documented weakening rule)
+
+| Level | Standalone (timed) | Arena (node budget) |
+|---|---|---|
+| Easy | 3 plies, ≤0.4 s | 3 plies, ≤1,500 nodes |
+| Medium | 5 plies, ≤0.8 s | 7 plies, ≤20,000 nodes |
+| Hard | full strength: 1.2 s soft / 1.8 s hard deadline | full strength up to the host budget (self-capped at the 500,000 maximum) |
+
+Only Easy and Medium are weakened, and only by search depth/time/nodes;
+Hard is never handicapped.
 
 ### AI vs AI
-Enable via the menu checkbox. AI plays both sides with a short pause between moves. Back to the menu cancels it.
+Enable via the menu toggle. AI plays both sides with a short pause between moves. Back to the menu cancels it.
 
 ## Developer — Build, Run, Test
 
@@ -216,48 +246,67 @@ The legacy PyInstaller pipeline is removed. Native packaging goes through
 the Tauri shell — see `desktop/BUILD.md` (Windows build with `tauri-cli`;
 WebView2 ships with Windows 10/11).
 
-### DPI / Scaling / Resizing
+### DPI / Scaling / Responsive layout
 
 - The board is canvas-vector art scaled by `devicePixelRatio`; the backing
   store matches the displayed size, so it stays crisp and clicks map 1:1.
-- Tested at 1280×720, 1920×1080, 2560×1440. If pieces look small, widen the
-  window — the board fills its column.
+  The layout reserves the frame band so coordinate labels never clip.
+- Wide screens put the side panel beside the board; at ≤820 px it stacks
+  below the board, and phones get a board-first layout. Screenshots at
+  360×640, 390×844, 720×600, 768×1024, 1280×720 and 1920×1080 are produced
+  by `node tools/screenshots/screenshots.mjs --browser <chrome|edge>`.
 
-## Verification (2026-11-21, game version 1.0.0)
+## Verification (2026-11-22, game version 1.1.0)
 
 - **Admission:** `node tools/check_admission.mjs` — **PASS (52 checks)** on
-  `release/jungle-muse-1.0.0.wasm` (85,947 bytes): size, component
-  preamble, exact WIT world (`wasm-tools component wit`: only the `display`
-  import / `game` export), jco transpile, metadata rules ID/digest
+  `release/jungle-muse-1.1.0.wasm` (83,509 bytes, SHA-256 above): size,
+  component preamble, exact WIT world (`wasm-tools component wit`: only the
+  `display` import / `game` export), jco transpile, metadata rules ID/digest
   byte-exact, smoke (opening move index at 1,000 nodes; both orientations
   present exactly one opaque 448×576 frame), determinism across instances
   and after renders, flip-differs/settled-identical, terminal/jump frames.
-  Node timings from the opening: 20k nodes ≈ 34 ms, 500k (Hard) ≈ 0.65 s.
-- **Full matches** (`node --test tests/arena/*.test.mjs`, medium, seed
-  20261120, 20,000 nodes, independent JS referee): release (Red) beat the
-  fixture by **den in 51 plies**; release (Blue) beat it by **den in 40
-  plies**; release vs itself **drew (no-capture) at 100 plies** — no
-  forfeits, every revision rendered by both panes, slowest move 41 ms.
-- **Single-file page:** headless **Chrome** and **Edge** (Windows) opened
-  `release/index.html` via `file://`: menu metadata + SHA-256 shown,
-  Blob-worker engine used (no main-thread fallback), a real two-click move
-  (6,6→5,6) played with an AI reply, flip exercised, and **Download Arena
-  .wasm produced a byte-identical file** (hash above). Firefox and Safari
-  were not available in the build environment. The hosted build (`public/`
-  served locally) passed the same Chrome drive, including the download.
-- **Conformance host:** Chrome at `http://localhost:8000/conformance/` ran
-  Release (Red) vs Fixture (Blue) to the same 51-ply den win with both
-  panes rendering and no page errors.
-- **Tests:** full release run (`tools/build_release.sh`) is green: Rust
+  Opening timings inside admission: 20k nodes 22 ms, 500k (Hard) 472 ms.
+- **Strength (final suite on the release build; shipped bytes are a
+  metadata-only rebuild of it, re-verified to play identically over 260
+  paired games):** paired, colour-swapped matches against frozen v1.0.0
+  through the independent JS referee — **+287.3 Elo [+266.1, +310.3]** at
+  20k nodes (400 pairs); +470.4 @1k, +418.5 @5k, +202.6 @100k, +152.4 @500k;
+  Easy < Medium < Hard confirmed head-to-head; zero forfeits. Idle-machine timings: component
+  p95 23.5 ms @20k and 536 ms @500k; standalone Hard p95 1.80 s; native
+  bench 1.197M nps (the plan's 2× NPS target was not met — ≈1.4×). Full
+  methodology, kept/rejected candidates, and the 1 s-deadline stress result:
+  [`docs/evidence/v1.1.0/strength-report.md`](docs/evidence/v1.1.0/strength-report.md)
+  and the raw log in [`STRENGTH.md`](STRENGTH.md).
+- **Full matches** (`node --test tests/arena/*.test.mjs`, 7/7 pass,
+  independent JS referee): release (Red) beat the fixture by **den in 17
+  plies**; release (Blue) beat it by **den in 20 plies**; release vs itself
+  was **won by Red by den in 269 plies** — slowest move 39 ms.
+- **Tests:** full release run (`tools/build_release.sh`) green, and
+  re-verified 2026-11-22 on the committed artifacts: Rust
   engine/bridge/arena/fixture suites (incl. the 23 portable rule cases,
-  adjudication table and opening handshake against both engines), 37 JS
-  tests, 7 arena JS tests, rules-digest gate; Python oracle suite green
-  separately.
-- **Live Arena upload:** attempted 2026-11-21 — `https://jungle-leaderboard.pages.dev/arena/upload/`
-  is not yet a separate route on the public site (it returns the
-  leaderboard homepage; the sitemap lists only `/`). Per the brief, the
-  local admission suite + conformance host above are the acceptance path
-  until the Arena upload page is live; the file is ready to upload as-is.
+  adjudication table and opening handshake), **46 JS tests**, **7 arena JS
+  tests**, rules-digest gate, theme-parity gate.
+- **Single-file page:** headless **Chrome 158** and **Edge 158** (Windows,
+  2026-11-22) opened `release/index.html` via `file://`: menu metadata +
+  SHA-256 shown, Blob-worker engine used (transport decision `worker`, no
+  main-thread fallback), a real two-click move (Rat g3-g4) played with an
+  AI reply (Lion a9-b9), and **Download Arena .wasm produced a
+  byte-identical file** in both browsers. Firefox and Safari were not
+  available in this environment.
+- **Desktop shell:** `cargo check --manifest-path desktop/Cargo.toml` does
+  **not** pass, for pre-existing reasons unrelated to v1.1: the committed
+  `desktop/tauri.conf.json` carries an invalid `devUrl` (`"../ui/index.html"`
+  is not a URL), and behind an environment-only config override the Tauri
+  glue in `desktop/src/main.rs` has 8 compile errors (lifetimes / function
+  types) — the engine, bridge, and `desktop/src/host.rs` logic itself check
+  clean (one unused-import warning). The Tauri shell has evidently never
+  been compiled; fixing it is tracked separately from this release.
+- **Live Arena upload:** not yet retried for 1.1.0. The 2026-11-21 attempt
+  found `https://jungle-leaderboard.pages.dev/arena/upload/` is not yet a
+  separate route on the public site (it returned the leaderboard homepage;
+  the sitemap listed only `/`). Per the brief, the local admission suite +
+  conformance host above are the acceptance path until the Arena upload
+  page is live; the file is ready to upload as-is.
 
 ## Troubleshooting
 

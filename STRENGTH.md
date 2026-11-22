@@ -223,3 +223,136 @@ opening timings remain ~34 ms at 20k nodes and ~0.65 s at 500k. The full
 matches remain den wins in 51/40 plies and a 100-ply self-play no-capture
 draw, so these safety fixes are treated as the fixed v1.0 baseline rather
 than a strength candidate.
+
+## v1.1 engine programme — measured runs
+
+Harness: `tools/arena/ab-run.sh` → `tools/arena/ab-match.mjs` (component vs
+component through jco, refereed independently by `conformance/referee.js`),
+paired openings from `tests/golden/openings.txt` (1,000 lines, 4/6/8-ply
+prefixes, prefix-stable: `node tools/generate_openings.mjs 1000`),
+each opening played with colours swapped at the same seed and budget; the
+pair score (0..2) is the statistical unit, 95% CI from paired variance.
+Difficulty `hard`, shards merged by `tools/arena/ab-merge.mjs`. Machine:
+Windows 10, 8 logical CPUs, Node 26, 6-7 concurrent shards.
+
+| # | candidate (vs) | budget | pairs | score | Elo [95% CI] | draws | decision |
+|---|---|---|---|---|---|---|---|
+| 1 | stack E1+E2+E3+E4a (vs v1.0.0) | 5k | 200 | 51.0% | +6.9 [−9.0, +23.0] | 214/400 | screen: carry forward |
+| 2 | stack E1+E2+E3+E4a (vs v1.0.0) | 20k | 200 | 52.0% | +13.9 [−3.4, +31.3] | 218/400 | screen: carry forward |
+| 3 | E5a draw contempt 30 (vs stack) | 20k | 200 | 48.6% | −9.6 [−25.3, +6.1] | 119/400 | **rejected** (constant 0) |
+| 4 | E7a true-distance advancement (vs stack) | 20k | 200 | 51.0% | +6.9 [−18.5, +32.5] | 126/400 | inconclusive → extend |
+| 5 | E7a true-distance advancement (vs stack) | 20k | 400 | 51.4% | +9.6 [−8.0, +27.2] | 284/800 | inconclusive → extend to 1,000 |
+| 5b | E7a true-distance advancement (vs stack) | 20k | 1,000 | 52.0% | **+13.7 [+2.7, +24.8]** | 735/2000 | **kept** (CI excludes 0) |
+| 6 | E5b late-move reductions (vs E7a) | 20k | 200 | 47.4% | −18.3 [−45.3, +8.6] | 141/400 | **rejected** (`ENABLE_LMR = false`) |
+| 7 | E4b den-threat quiescence + exact win-in-1 (vs E7a) | 20k | 200 | 69.4% | **+142.1 [+115.4, +170.4]** | 137/400 | **kept** |
+| 8 | E7b partial-iteration root move (vs E4b) | 20k | 200 | 58.0% | **+56.1 [+32.3, +80.4]** | 190/400 | **kept** |
+| 9 | E6 den-threat extension +1 ply (vs E7b) | 20k | 200 | 48.6% | −9.6 [−26.0, +6.9] | 191/400 | **rejected** (`ENABLE_DEN_EXTENSION = false`) |
+| 10 | E5c reverse futility pruning, depth ≤3, margin 150/ply (vs E7b) | 20k | 200 | 47.9% | −14.8 [−33.5, +3.9] | 209/400 | **rejected** (`ENABLE_RFP = false`) |
+| 11 | T1a Texel round 1, all 32 weights (vs E7b) | 20k | 200 | 60.9% | **+76.8 [+48.6, +106.0]** | 107/400 | **kept** (`DEFAULT_PARAMS`) |
+| 12 | interim stack E1–E4b+E7a+E7b+T1a (vs **v1.0.0**) | 20k | 400 | 83.9% | **+286.5 [+265.3, +309.5]** | 234/800 | checkpoint |
+| 13 | T2 Texel round 2, all weights, from T1a (vs T1a) | 20k | 200 | 50.9% | +6.1 [−23.8, +36.1] | 123/400 | **rejected** (inconclusive; degenerate material) |
+| 13b | T2 Texel round 2 (vs T1a) | 5k | 200 | 51.6% | +11.3 [−16.6, +39.3] | 99/400 | rejected |
+| 14 | E4c quiescence without the 12-move / depth>4 width caps (vs T1a) | 20k | 200 | 49.9% | −0.9 [−2.6, +0.8] | 163/400 | **rejected** (199/200 pairs 1-1: caps almost never bind) |
+| 15 | E3b aspiration window ±100 instead of ±50 (vs T1a) | 20k | 200 | 49.4% | −4.3 [−29.3, +20.6] | 163/400 | **rejected** |
+| 16 | review-fix release `b4bd7758` (TT move strictly first, qsearch threat score −WIN+ply+2, saturating quiet counter, quiet-tail repetition context) vs pre-review release `fe508afa` | 20k | 200 | 50.0% | +0.0 [+0.0, +0.0] | 162/400 | identical games: all 200 pairs 1–1 |
+| 16b | same | 100k | 60 | 50.0% | +0.0 [+0.0, +0.0] | 52/120 | identical games: all 60 pairs 1–1 |
+| 17 | **final suite**: release `b4bd7758` vs itself (null test) | 5k | 50 | 50.0% | +0.0 [+0.0, +0.0] | 32/100 | harness sanity: all 50 pairs 1–1 |
+| 18 | **final suite**: release `b4bd7758` (vs **v1.0.0**) | 20k | 400 | 83.9% | **+287.3 [+266.1, +310.3]** | 235/800 | primary gate (+50 target / +25 min, CI excl. 0): **pass** |
+| 18b | same | 1k | 200 | 93.8% | **+470.4 [+420.9, +536.7]** | 38/400 | no-regression gate (CI lo > −20): pass |
+| 18c | same | 5k | 200 | 91.8% | **+418.5 [+372.7, +477.3]** | 48/400 | pass |
+| 18d | same | 100k | 100 | 76.3% | **+202.6 [+166.6, +243.1]** | 83/200 | pass |
+| 18e | same | 500k | 40 | 70.6% | **+152.4 [+104.3, +206.7]** | 47/80 | pass |
+| 19 | **final suite**: difficulty ordering, Medium (cand) vs Easy (base), same binary @100k host budget | 100k | 100 | 86.8% | **+326.4 [+275.1, +392.2]** | 35/200 | Medium > Easy |
+| 19b | difficulty ordering, Hard (cand) vs Medium (base), same binary | 100k | 100 | 67.0% | **+123.0 [+92.5, +155.5]** | 94/200 | Hard > Medium |
+| 20 | **final suite**: 1 s-deadline stress @500k, self-play, 8 concurrent shards on 8 logical CPUs | 500k | 16 | 42.2% | −54.7 [−190.6, +65.7] | 9/32 | 22/32 games ended in a per-move timeout under shard contention; see timing note below |
+| 21 | metadata-only rebuild `135c09c7` (combined `info()` attribution) vs measured release `b4bd7758` | 20k | 200 | 50.0% | +0.0 [+0.0, +0.0] | 162/400 | identical games: all 200 pairs 1–1 |
+| 21b | same | 100k | 60 | 50.0% | +0.0 [+0.0, +0.0] | 52/120 | identical games: all 60 pairs 1–1 |
+
+Stop rule reached: the minimum gate is met by a wide margin (row 12) and
+the last candidates (T2, E4c, E3b) were rejected in a row. The engine is
+frozen at row 11 (T1a); E8 low-piece search and E9 opening book were not
+started. Removing the rejected E5b/E5c/E6 code was verified behaviour-
+preserving: native bench nodes/depth/score/move identical on all 10
+positions at 1k, 20k and 100k nodes.
+
+Final suite (rows 17–20, 2026-11-22, `target/final_runs.sh`, raw merges in
+gitignored `target/final-runs.out`): run on the exact committed component
+`release/jungle-muse-1.1.0.wasm` (SHA-256 `b4bd7758…`, 83,401 bytes), not on
+a candidate build. At the owner's direction the shipped component was then
+rebuilt with combined `info()` attribution only (model `Claude Opus 5.5 +
+meta-muse-wonder-full-1.0-contributor`, code agent `Claude Code + DeepSeek
+Harness`): shipped SHA-256 `135c09c7…`, 83,509 bytes. Rows 21/21b play the
+two binaries against each other (260 pairs, all 1–1 with outcome mixes
+identical to rows 16/16b), so the rows 17–20 measurements carry over to the
+shipped bytes; admission (52 checks), all test suites, and the Chrome/Edge
+`file://` smoke were re-run on the rebuilt artifacts and pass. All plan strength gates pass with wide margins, and the
+difficulty ordering is Easy < Medium < Hard head-to-head (rows 19/19b). There
+were no forfeits in any row 17–19 match (the harness per-move deadline there
+is the Arena default of 5 s). Idle-machine timings afterwards (single
+process, 8 logical CPUs otherwise idle): component `choose-move`
+(`tools/arena/bench-component.mjs`) at 20k over 40 positions — v1.0.0 p95
+27.2 ms / max 28.2 ms vs v1.1.0 p95 23.5 ms / max 28.4 ms; at 500k over 20
+positions — v1.0.0 p95 1,342 ms vs v1.1.0 p95 536 ms / max 536 ms, well
+inside the plan's p95 ≤ 2.5 s gate at 500k. Standalone timed play
+(`tools/bench_standalone.mjs`, 40 moves each): Hard p50/p95/max
+1801/1803/1804 ms (1.2 s soft, 1.8 s hard deadline — inside the 1–2 s target),
+Medium 18/33/35 ms, Easy 2/5/7 ms. Native bench
+(`engine/examples/bench_search`, 100k nodes, 10 positions, 800,259 nodes in
+668.7 ms): **1.197M nps** — about 1.4× the ~840k nps recorded for the
+v1.0-shape search on this machine, so the plan's 2× NPS target is **not
+met**; the Elo gain comes from search/eval quality, not raw speed. Row 20's
+timeouts are a measurement-context effect: the 1 s deadline was applied
+per move while 8 shards saturated all 8 logical CPUs, inflating wall times
+(max-shard p95 935 ms under contention vs 536 ms uncontended above). At the
+Arena's 5 s default deadline the contended 500k matches (row 18e, slowest
+move 2,221 ms) produced zero forfeits, so no Hard self-cap change is
+warranted; a host enforcing a strict 1 s move deadline on a loaded machine
+would, however, see timeouts at the 500k budget.
+
+Stack contents: E1 repetition + 100-quiet-ply awareness (SearchContext from
+Game history and validated Arena replay); E2 incremental Zobrist, MoveList,
+fixed TT/history/killers, MovePicker, allocation-free mobility (exact
+eval); E3 interior PVS; E4a quiescence terminal scores ply-adjusted and
+immobilization = loss (found by the new tactics suite: the old flat ±WIN
+at the horizon preferred a den-in-3 over an immediate win). Native bench
+(`engine/examples/bench_search`, 100k nodes, 10 positions): v1.0-shape
+search ~840k nps → stack ~1.05-1.16M nps. p95 move time at 20k nodes in
+Node ≈ 43 ms, slowest 167 ms; no forfeits in any run.
+
+E4b: quiescence no longer stands pat while an enemy piece is one step from
+the side-to-move's den (every den neighbour is a land trap, so only a
+capture or an own den entry saves the position); a side with a piece next
+to the enemy den scores an exact win-in-1 in both negamax and quiescence.
+Regression test: `horizon_den_threat_outweighs_a_free_capture` (fails on
+the previous search, which grabbed material and lost the den two plies
+later).
+
+E7b: an iteration cut short by the node budget (at 20k nodes, nearly every
+final iteration) used to be discarded wholesale. Now a root move proven
+better than everything searched before it in that iteration is played: in
+the main pass, the last move that raised the running lower bound; after an
+aspiration fail-high, the fail-high move; after a fail-low, only moves the
+full-window re-search itself proved.
+
+T1a: `engine/examples/selfplay_positions` played 4,000 Hard self-play games
+at 4,000 nodes/move from the 1,000 paired openings (1-in-8 seeded random
+moves in the first 16 plies), giving 305,269 quiet positions (no capture
+available, nobody one step from a den) labelled with the game result
+(1,225 / 1,558 / 1,217 Bottom wins / draws / Top wins). `engine/examples/tune`
+fitted K = 0.151 and ran coordinate descent on all 32 `Params` weights;
+games with index % 10 == 0 were held out. Holdout MSE fell from 0.13302 to
+0.13173 at pass 30 (the holdout minimum; train 0.12461 → 0.11932), and
+those weights were A/B tested. The tuned material is unconventional (lion
+820, elephant 1,110; cat and wolf 110) and several positional signs
+flipped. Kept only because the component A/B confirms it, not because the
+numbers look sensible.
+
+T2 (second and last tuning round): 4,000 new self-play games with the T1a
+engine (309,624 positions; 1,487 / 1,151 / 1,362), K = 0.147, holdout MSE
+0.13982 → 0.13811 at pass 34. The tuner pushed rat/cat/dog/wolf to 10-20
+and lion to 1,160; the A/B could not separate it from T1a at either budget,
+so T1a stays and the tuning budget (two rounds) is spent.
+
+Observation driving the next candidates: >50% of games are 100-ply
+no-capture draws and most pairs split 1-1 by colour — neither engine makes
+progress. Contempt alone converts draws into losses as often as wins.

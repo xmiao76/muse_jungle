@@ -11,10 +11,6 @@ use jungle_engine::search::Difficulty;
 use std::sync::Mutex;
 
 pub const BACKEND: &str = "web-worker";
-const VERSION: &str = match option_env!("CARGO_PKG_VERSION") {
-    Some(v) => v,
-    None => "0.1.0-dev",
-};
 
 // ---------------- tiny JSON value model ----------------
 
@@ -404,7 +400,8 @@ pub fn dispatch(sessions: &mut Sessions, req: &str) -> String {
 
     if method == "info" {
         return render(&J::Obj(vec![
-            ("engineVersion".to_string(), J::Str(VERSION.to_string())),
+            // The same engine crate version the Arena component reports.
+            ("engineVersion".to_string(), J::Str(jungle_engine::VERSION.to_string())),
             ("backend".to_string(), J::Str(BACKEND.to_string())),
         ]));
     }

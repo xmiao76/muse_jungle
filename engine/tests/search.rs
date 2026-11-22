@@ -24,10 +24,7 @@ fn search_takes_immediate_den_win() {
     let mut board = Board { sq: [None; 63] };
     board.set(7, 3, Some((Side::Top, Piece::Cat)));
     board.set(0, 0, Some((Side::Bottom, Piece::Rat)));
-    let s = State {
-        board,
-        side: Side::Top,
-    };
+    let s = State::from_board(board, Side::Top);
     let m = find_best_move(&s, 1, 0).expect("move");
     assert_eq!((m.tr, m.tc), (8, 3));
 }
@@ -79,10 +76,7 @@ fn hard_preset_terminates_with_legal_move() {
 fn bounded_search_deterministic_and_legal() {
     use jungle_engine::movegen::{gen_moves, initial_board};
     use jungle_engine::search::{find_best_move_bounded, Difficulty};
-    let s = State {
-        board: initial_board(),
-        side: Side::Bottom,
-    };
+    let s = State::from_board(initial_board(), Side::Bottom);
     for _ in 0..5 {
         let a = find_best_move_bounded(&s, Difficulty::Medium, 20_000, 20261120).expect("move");
         let b = find_best_move_bounded(&s, Difficulty::Medium, 20_000, 20261120).expect("move");
@@ -95,10 +89,7 @@ fn bounded_search_deterministic_and_legal() {
 fn bounded_search_tiny_budgets_still_legal() {
     use jungle_engine::movegen::{gen_moves, initial_board};
     use jungle_engine::search::{find_best_move_bounded, Difficulty};
-    let s = State {
-        board: initial_board(),
-        side: Side::Bottom,
-    };
+    let s = State::from_board(initial_board(), Side::Bottom);
     for budget in [0u32, 1, 10, 100, 1_000] {
         let m = find_best_move_bounded(&s, Difficulty::Hard, budget, 99).expect("legal fallback");
         assert!(gen_moves(&s).contains(&m), "budget {budget}");
@@ -110,10 +101,7 @@ fn bounded_search_tiny_budgets_still_legal() {
     let mut board = Board { sq: [None; 63] };
     board.set(7, 3, Some((Side::Top, Piece::Cat))); // on bottom traps? moves exist
     board.set(0, 0, Some((Side::Bottom, Piece::Rat)));
-    let one = State {
-        board,
-        side: Side::Top,
-    };
+    let one = State::from_board(board, Side::Top);
     let m = find_best_move_bounded(&one, Difficulty::Easy, 0, 1).expect("move");
     assert!(gen_moves(&one).contains(&m));
 }
@@ -121,13 +109,16 @@ fn bounded_search_tiny_budgets_still_legal() {
 #[test]
 fn bounded_search_never_exceeds_node_budget() {
     use jungle_engine::movegen::{gen_moves, initial_board};
-    use jungle_engine::search::{find_best_move_bounded_with_info, Difficulty};
-    let s = State {
-        board: initial_board(),
-        side: Side::Bottom,
-    };
+    use jungle_engine::search::{find_best_move_bounded_with_info, Difficulty, SearchContext};
+    let s = State::from_board(initial_board(), Side::Bottom);
     for budget in [0u32, 1, 5, 10, 100, 1_000, 20_000] {
-        let info = find_best_move_bounded_with_info(&s, Difficulty::Hard, budget, 1234);
+        let info = find_best_move_bounded_with_info(
+            &s,
+            Difficulty::Hard,
+            budget,
+            1234,
+            SearchContext::EMPTY,
+        );
         assert!(
             info.nodes <= budget as u64,
             "budget {budget}: visited {} nodes",
@@ -149,10 +140,7 @@ fn bounded_search_deadline_scale() {
     use jungle_engine::movegen::initial_board;
     use jungle_engine::search::{find_best_move_bounded, Difficulty};
     use std::time::Instant;
-    let s = State {
-        board: initial_board(),
-        side: Side::Bottom,
-    };
+    let s = State::from_board(initial_board(), Side::Bottom);
     let t0 = Instant::now();
     find_best_move_bounded(&s, Difficulty::Hard, 20_000, 5).expect("move");
     let t20k = t0.elapsed().as_millis();
@@ -170,4 +158,47 @@ fn setup_helper_reaches_p1() {
     let m = by_coords(&s, 2, 0, 3, 0);
     jungle_engine::movegen::apply(&mut s, m);
     assert_eq!(s.side, Side::Bottom);
+}
+
+#[test]
+fn tt_move_is_ordered_first_even_against_huge_history() {
+    use jungle_engine::movegen::{gen_moves_into, MoveList};
+    use jungle_engine::order::MovePicker;
+    use jungle_engine::tables::HistoryTable;
+    // The root's partial-iteration rule assumes the previous best move is
+    // searched first; history scores are unbounded, so pump one quiet move
+    // far beyond any fixed TT bonus and check the TT move still leads.
+    let s = State::new();
+    let mut moves = MoveList::new();
+    gen_moves_into(&s, &mut moves);
+    let tt = moves.as_slice()[0];
+    let hot = moves.as_slice()[moves.len() - 1];
+    assert_ne!(tt, hot);
+    let mut history = HistoryTable::new();
+    for _ in 0..1000 {
+        history.add(hot, 1_000_000);
+    }
+    let mut picker = MovePicker::new(&s, moves.clone(), Some(tt), None, &history);
+    assert_eq!(picker.next_move(), Some(tt));
+    assert_eq!(picker.next_move(), Some(hot));
+}
+
+#[test]
+fn hostile_search_context_never_overflows() {
+    use jungle_engine::search::{
+        find_best_move_bounded_with_context, find_best_move_with_context, Difficulty,
+        SearchContext,
+    };
+    // A host may claim any quiet counter and any history; search must still
+    // return a legal move (debug builds trap on arithmetic overflow).
+    let s = State::new();
+    let legal = jungle_engine::movegen::gen_moves(&s);
+    let long: Vec<u64> = (0..5000u64).map(|i| i.wrapping_mul(0x9E37_79B9_7F4A_7C15)).collect();
+    for quiet in [0, 99, 100, 101, u32::MAX] {
+        let ctx = SearchContext::new(quiet, &long);
+        let m = find_best_move_with_context(&s, 2, 0, ctx).expect("move");
+        assert!(legal.contains(&m));
+        let m = find_best_move_bounded_with_context(&s, Difficulty::Hard, 500, 7, ctx).expect("move");
+        assert!(legal.contains(&m));
+    }
 }

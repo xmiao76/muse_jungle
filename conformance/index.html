@@ -6,8 +6,12 @@
 <title>Jungle — Arena Conformance Host</title>
 <link rel="icon" href="data:,">
 <style>
-  body { font-family: -apple-system, "Segoe UI", Verdana, sans-serif; background: #163626; color: #f3ead3; margin: 0; padding: 20px; }
-  h1 { font-family: Georgia, serif; margin: 0 0 4px; }
+  body { font-family: -apple-system, "Segoe UI", Verdana, sans-serif; color: #f3ead3; margin: 0; padding: 20px;
+    background: radial-gradient(60% 45% at 18% 0%, rgba(217,182,74,.10), transparent 70%), linear-gradient(165deg, #1e4632, #163626 78%); min-height: 100vh; }
+  h1 { font-family: Georgia, serif; margin: 0 0 4px; border-bottom: 3px solid #d9b64a; padding-bottom: 8px; max-width: 960px; }
+  button:focus-visible, select:focus-visible { outline: 3px solid #2563c4; outline-offset: 2px; }
+  figcaption::before { content: ""; display: inline-block; width: 11px; height: 11px; border-radius: 50%; margin-right: 7px; border: 2px solid rgba(0,0,0,.35); background: #c23b32; vertical-align: baseline; }
+  figure + figure figcaption::before { background: #2563c4; }
   .sub { opacity: .85; margin-bottom: 14px; max-width: 900px; }
   .controls { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 10px 0 16px; }
   button, select { font: inherit; border-radius: 6px; border: 2px solid #5a3d24; padding: 6px 12px; background: #fffdf6; color: #2b2118; cursor: pointer; }
@@ -22,7 +26,7 @@
 </head>
 <body>
 <h1>Jungle — Arena Conformance Host</h1>
-<p class="sub">Loads the <b>exact release component</b> (<code>release/jungle-muse-1.0.0.wasm</code>,
+<p class="sub">Loads the <b>exact release component</b> (the versioned <code>release/*.wasm</code>,
 transpiled by jco into <code>conformance/gen/</code>) and the bundled index-0 fixture opponent,
 supplies <code>display.present</code>, and referees full matches with the rules in
 <code>conformance/referee.js</code>. Run <code>sh tools/build_conformance.sh</code> first, then serve

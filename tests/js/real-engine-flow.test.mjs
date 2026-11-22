@@ -45,7 +45,7 @@ test("real engine: select, move, AI reply through the UI state machine", async (
   });
   const els = doc.els;
   await app.boot();
-  assert.match(els["menu-info"].textContent, /Engine 0\.1\.0/);
+  assert.match(els["menu-info"].textContent, /Engine 0\.2\.0/);
 
   els["setup-difficulty"].value = "easy"; // fast AI reply
   els["setup-first"].value = "human";

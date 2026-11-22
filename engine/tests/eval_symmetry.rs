@@ -53,3 +53,26 @@ fn eval_initial_is_balanced() {
     assert!(a.abs() < 60, "initial eval {a} not near zero");
 }
 
+
+#[test]
+fn any_parameter_set_stays_antisymmetric() {
+    use jungle_engine::eval::{evaluate_params, Params, DEFAULT_PARAMS};
+    let base = DEFAULT_PARAMS.to_vec();
+    assert_eq!(base.len(), Params::LEN);
+    assert_eq!(Params::from_slice(&base), Some(DEFAULT_PARAMS));
+    assert_eq!(Params::from_slice(&base[1..]), None);
+    // Deterministic perturbations of every weight, including sign flips.
+    for k in 1..=5i32 {
+        let w: Vec<i32> = base
+            .iter()
+            .enumerate()
+            .map(|(i, v)| v + (i as i32 * 7 + k * 13) % 29 - 14)
+            .collect();
+        let p = Params::from_slice(&w).expect("length");
+        for (i, b) in positions().iter().enumerate() {
+            let a = evaluate_params(b, Side::Top, &p);
+            let c = evaluate_params(b, Side::Bottom, &p);
+            assert_eq!(a, -c, "asymmetry k={k} position {i}");
+        }
+    }
+}

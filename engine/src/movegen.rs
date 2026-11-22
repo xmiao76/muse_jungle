@@ -185,14 +185,103 @@ impl Move {
 pub struct State {
     pub board: Board,
     pub side: Side,
+    /// Incremental Zobrist hash, identical to
+    /// `crate::hash::hash_position(&board, side)` when maintained through
+    /// `from_board`, `set_side`, `apply`, and `undo`.
+    pub hash: u64,
+}
+
+/// Upper bound used by the allocation-free move buffer. A side has at most
+/// eight pieces; each has at most four steps plus lion/tiger jump targets,
+/// so 64 is comfortably above any legal Jungle move count. Corpus and fuzz
+/// tests pin this bound.
+pub const MAX_MOVES: usize = 64;
+
+const DUMMY_MOVE: Move = Move {
+    fr: 0,
+    fc: 0,
+    tr: 0,
+    tc: 0,
+    pt: Piece::Rat,
+    side: Side::Top,
+    cap: false,
+    jump: false,
+};
+
+/// Fixed-capacity move list for search hot paths. `gen_moves` remains the
+/// allocating compatibility API and delegates to the same generator.
+#[derive(Clone)]
+pub struct MoveList {
+    moves: [Move; MAX_MOVES],
+    len: usize,
+}
+
+impl MoveList {
+    pub fn new() -> Self {
+        Self {
+            moves: [DUMMY_MOVE; MAX_MOVES],
+            len: 0,
+        }
+    }
+
+    pub fn clear(&mut self) {
+        self.len = 0;
+    }
+
+    pub fn push(&mut self, mv: Move) {
+        debug_assert!(self.len < MAX_MOVES, "legal move count exceeds MAX_MOVES");
+        if self.len < MAX_MOVES {
+            self.moves[self.len] = mv;
+            self.len += 1;
+        }
+    }
+
+    pub fn len(&self) -> usize {
+        self.len
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.len == 0
+    }
+
+    pub fn as_slice(&self) -> &[Move] {
+        &self.moves[..self.len]
+    }
+
+    pub fn as_mut_slice(&mut self) -> &mut [Move] {
+        &mut self.moves[..self.len]
+    }
+
+    pub fn truncate(&mut self, len: usize) {
+        self.len = self.len.min(len);
+    }
+}
+
+impl Default for MoveList {
+    fn default() -> Self {
+        Self::new()
+    }
 }
 
 impl State {
     pub fn new() -> State {
-        State {
-            board: initial_board(),
-            side: Side::Top,
+        Self::from_board(initial_board(), Side::Top)
+    }
+
+    pub fn from_board(board: Board, side: Side) -> State {
+        let hash = crate::hash::hash_position(&board, side);
+        State { board, side, hash }
+    }
+
+    pub fn set_side(&mut self, side: Side) {
+        if self.side != side {
+            self.hash ^= crate::hash::SIDE_KEY;
+            self.side = side;
         }
+    }
+
+    pub fn recompute_hash(&mut self) {
+        self.hash = crate::hash::hash_position(&self.board, self.side);
     }
 }
 
@@ -281,9 +370,25 @@ fn own_den(side: Side, r: i32, c: i32) -> bool {
 
 /// Port of rules.generate_moves, same scan order (r, c, DIRS, then jumps).
 pub fn gen_moves(state: &State) -> Vec<Move> {
-    let mut moves = Vec::new();
-    let side = state.side;
-    let board = &state.board;
+    let mut moves = MoveList::new();
+    gen_moves_into(state, &mut moves);
+    moves.as_slice().to_vec()
+}
+
+/// Allocation-free form of `gen_moves`, with identical scan order/results.
+pub fn gen_moves_into(state: &State, moves: &mut MoveList) {
+    generate_into(&state.board, state.side, moves);
+}
+
+/// Count legal moves for a board/side without allocating or hashing a State.
+pub fn mobility_count(board: &Board, side: Side) -> usize {
+    let mut moves = MoveList::new();
+    generate_into(board, side, &mut moves);
+    moves.len()
+}
+
+fn generate_into(board: &Board, side: Side, moves: &mut MoveList) {
+    moves.clear();
     for r in 0..ROWS {
         for c in 0..COLS {
             let (_, pt) = match board.get(r, c) {
@@ -452,7 +557,6 @@ pub fn gen_moves(state: &State) -> Vec<Move> {
             }
         }
     }
-    moves
 }
 
 /// Legal moves sorted numerically by `(src, dst)` — the Arena wire order.
@@ -463,10 +567,20 @@ pub fn gen_moves_sorted(state: &State) -> Vec<Move> {
     moves
 }
 
+fn xor_piece(state: &mut State, r: i32, c: i32, piece: Square) {
+    if let Some((side, pt)) = piece {
+        state.hash ^= crate::hash::piece_key(square_index(r, c) as usize, side, pt.rank() as u8);
+    }
+}
+
 /// Apply a move, returning any captured piece for undo.
 pub fn apply(state: &mut State, m: Move) -> Square {
     let captured = state.board.get(m.tr, m.tc);
     let piece = state.board.get(m.fr, m.fc);
+    xor_piece(state, m.fr, m.fc, piece);
+    xor_piece(state, m.tr, m.tc, captured);
+    xor_piece(state, m.tr, m.tc, piece);
+    state.hash ^= crate::hash::SIDE_KEY;
     state.board.set(m.tr, m.tc, piece);
     state.board.set(m.fr, m.fc, None);
     state.side = state.side.opposite();
@@ -475,6 +589,10 @@ pub fn apply(state: &mut State, m: Move) -> Square {
 
 pub fn undo(state: &mut State, m: Move, captured: Square) {
     let piece = state.board.get(m.tr, m.tc);
+    xor_piece(state, m.tr, m.tc, piece);
+    xor_piece(state, m.fr, m.fc, piece);
+    xor_piece(state, m.tr, m.tc, captured);
+    state.hash ^= crate::hash::SIDE_KEY;
     state.board.set(m.fr, m.fc, piece);
     state.board.set(m.tr, m.tc, captured);
     state.side = state.side.opposite();

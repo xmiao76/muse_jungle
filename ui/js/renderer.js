@@ -3,25 +3,15 @@
 // applies the devicePixelRatio transform. Board origin = layout.x/y.
 
 import { ROWS, COLS, viewSquare } from "./coords.js";
-import { drawPiece, SIDE_COLORS } from "./pieces.js";
+import { drawPiece } from "./pieces.js";
+import { THEME, SIDE_COLORS } from "./theme.js";
 
-const LAND_A = "#41804a";
-const LAND_B = "#35703a";
 const LAND_LIGHT = "rgba(255, 255, 255, 0.07)";
-const RIVER = "#2b6b8c";
-const RIVER_DEEP = "#215a78";
-const RIVER_LINE = "#a8d8e8";
 const FOAM = "rgba(220, 240, 248, 0.75)";
-const TRAP = "#c9a26a";
 const TRAP_MARK = "rgba(122, 58, 28, 0.8)";
-const DEN = "#dcb84e";
 const DEN_LINE = "rgba(94, 62, 12, 0.9)";
 const GRID = "rgba(18, 28, 18, 0.5)";
-const FRAME = "#4a3120";
-const GOLD = "#d9b64a";
-const FRAME_IN = "#163626";
 const LAST_WASH = "rgba(255, 214, 110, 0.32)";
-const SELECT = "#ffd66e";
 
 function terrainAt(r, c) {
   if ((r === 0 || r === 8) && c === 3) return "den";
@@ -34,6 +24,14 @@ function terrainAt(r, c) {
     return "trap";
   if (r >= 3 && r <= 5 && (c === 1 || c === 2 || c === 4 || c === 5)) return "river";
   return "land";
+}
+
+// Trap owner by engine square: rows 0-1 belong to TOP (Blue), rows 7-8 to
+// BOTTOM (Red). A piece is trapped only on an opponent-owned trap.
+function isTrappedAt(side, r, c) {
+  if (terrainAt(r, c) !== "trap") return false;
+  const owner = r <= 1 ? "TOP" : "BOTTOM";
+  return owner !== side;
 }
 
 function squareXY(vr, vc, layout) {
@@ -51,15 +49,15 @@ function wave(ctx, x, y, sq, fy) {
 
 function drawTerrain(ctx, vr, vc, kind, owner, x, y, sq) {
   if (kind === "river") {
-    ctx.fillStyle = RIVER;
+    ctx.fillStyle = THEME.river;
     ctx.fillRect(x, y, sq, sq);
     // Deeper channel in the middle third.
-    ctx.fillStyle = RIVER_DEEP;
+    ctx.fillStyle = THEME.riverDeep;
     ctx.fillRect(x, y + sq * 0.3, sq, sq * 0.4);
     // Banks catch the light.
     ctx.fillStyle = LAND_LIGHT;
     ctx.fillRect(x, y, sq, Math.max(1, sq * 0.05));
-    ctx.strokeStyle = RIVER_LINE;
+    ctx.strokeStyle = THEME.riverLine;
     ctx.lineWidth = Math.max(1, sq * 0.035);
     ctx.globalAlpha = 0.85;
     wave(ctx, x, y, sq, 0.3);
@@ -73,7 +71,7 @@ function drawTerrain(ctx, vr, vc, kind, owner, x, y, sq) {
     ctx.arc(x + sq * 0.72, y + sq * 0.66, sq * 0.028, 0, Math.PI * 2);
     ctx.fill();
   } else if (kind === "trap") {
-    ctx.fillStyle = TRAP;
+    ctx.fillStyle = THEME.trap;
     ctx.fillRect(x, y, sq, sq);
     ctx.fillStyle = LAND_LIGHT;
     ctx.fillRect(x, y, sq, Math.max(1, sq * 0.05));
@@ -90,7 +88,7 @@ function drawTerrain(ctx, vr, vc, kind, owner, x, y, sq) {
     ctx.stroke();
     ctx.lineCap = "butt";
   } else if (kind === "den") {
-    ctx.fillStyle = DEN;
+    ctx.fillStyle = THEME.den;
     ctx.fillRect(x, y, sq, sq);
     ctx.fillStyle = LAND_LIGHT;
     ctx.fillRect(x, y, sq, Math.max(1, sq * 0.05));
@@ -118,7 +116,7 @@ function drawTerrain(ctx, vr, vc, kind, owner, x, y, sq) {
     ctx.closePath();
     ctx.fill();
   } else {
-    ctx.fillStyle = (vr + vc) % 2 === 0 ? LAND_A : LAND_B;
+    ctx.fillStyle = (vr + vc) % 2 === 0 ? THEME.landA : THEME.landB;
     ctx.fillRect(x, y, sq, sq);
     ctx.fillStyle = LAND_LIGHT;
     ctx.fillRect(x, y, sq, Math.max(1, sq * 0.05));
@@ -133,7 +131,8 @@ function drawTerrain(ctx, vr, vc, kind, owner, x, y, sq) {
  *   hints: [{tr, tc, capture}] (engine squares),
  *   lastMove: {fr, fc, tr, tc} | null,
  *   hover: {r, c} | null,
- *   anim: {fr, fc, tr, tc, t} | null (t in 0..1, engine squares),
+ *   focusSq: {r, c} | null (keyboard cursor, engine squares),
+ *   anim: {fr, fc, tr, tc, t, jump, victim} | null (t eased 0..1),
  * }
  */
 export function renderBoard(ctx, view) {
@@ -145,14 +144,14 @@ export function renderBoard(ctx, view) {
   ctx.clearRect(0, 0, layout.x * 2 + W, layout.y * 2 + H);
   // Frame: walnut band, gold pinstripe, dark felt seat, brass studs.
   const f = Math.max(6, sq * 0.22);
-  ctx.fillStyle = FRAME;
+  ctx.fillStyle = THEME.frame;
   ctx.fillRect(layout.x - f, layout.y - f, W + 2 * f, H + 2 * f);
-  ctx.strokeStyle = GOLD;
+  ctx.strokeStyle = THEME.gold;
   ctx.lineWidth = Math.max(1, f * 0.12);
   ctx.strokeRect(layout.x - f * 0.72, layout.y - f * 0.72, W + f * 1.44, H + f * 1.44);
-  ctx.fillStyle = FRAME_IN;
+  ctx.fillStyle = THEME.feltDark;
   ctx.fillRect(layout.x - f * 0.4, layout.y - f * 0.4, W + f * 0.8, H + f * 0.8);
-  ctx.fillStyle = GOLD;
+  ctx.fillStyle = THEME.gold;
   for (const [sx, sy] of [
     [layout.x - f * 0.7, layout.y - f * 0.7],
     [layout.x + W + f * 0.7, layout.y - f * 0.7],
@@ -204,9 +203,35 @@ export function renderBoard(ctx, view) {
   }
   ctx.stroke();
 
+  // Coordinate labels in the frame band, naming engine squares so they
+  // always match the move history (files a-g bottom, ranks left).
+  ctx.fillStyle = THEME.cream;
+  ctx.font = `700 ${Math.max(7, sq * 0.2)}px Georgia, serif`;
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  for (let vc = 0; vc < COLS; vc++) {
+    const ec = flipped ? COLS - 1 - vc : vc;
+    ctx.fillText("abcdefg"[ec], layout.x + vc * sq + sq / 2, layout.y + H + f * 0.62);
+  }
+  for (let vr = 0; vr < ROWS; vr++) {
+    const er = flipped ? ROWS - 1 - vr : vr;
+    ctx.fillText(String(9 - er), layout.x - f * 0.62, layout.y + vr * sq + sq / 2);
+  }
+
   if (view.hover) {
     const v = viewSquare(view.hover.r, view.hover.c, flipped);
     wash(v.r, v.c, "rgba(255, 255, 255, 0.10)");
+  }
+  if (view.focusSq) {
+    // Keyboard cursor: a double outline, distinct from selection brackets.
+    const v = viewSquare(view.focusSq.r, view.focusSq.c, flipped);
+    const { x, y } = squareXY(v.r, v.c, layout);
+    ctx.strokeStyle = THEME.cream;
+    ctx.lineWidth = Math.max(2, sq * 0.05);
+    ctx.strokeRect(x + 2, y + 2, sq - 4, sq - 4);
+    ctx.strokeStyle = THEME.focus;
+    ctx.lineWidth = Math.max(1, sq * 0.03);
+    ctx.strokeRect(x + 5, y + 5, sq - 10, sq - 10);
   }
   if (view.selected) {
     // Corner brackets read as "active" without hiding the piece.
@@ -214,7 +239,7 @@ export function renderBoard(ctx, view) {
     const { x, y } = squareXY(v.r, v.c, layout);
     const L = sq * 0.3;
     const o = 3;
-    ctx.strokeStyle = SELECT;
+    ctx.strokeStyle = THEME.select;
     ctx.lineWidth = Math.max(2, sq * 0.08);
     ctx.lineCap = "round";
     ctx.beginPath();
@@ -245,7 +270,7 @@ export function renderBoard(ctx, view) {
       ctx.beginPath();
       ctx.arc(cx, cy, sq * 0.42, 0, Math.PI * 2);
       ctx.stroke();
-      ctx.strokeStyle = "#d64545";
+      ctx.strokeStyle = THEME.capture;
       ctx.lineWidth = Math.max(2, sq * 0.06);
       ctx.beginPath();
       ctx.arc(cx, cy, sq * 0.42, 0, Math.PI * 2);
@@ -264,14 +289,23 @@ export function renderBoard(ctx, view) {
 
   // Pieces (animated piece drawn at its interpolated spot).
   const anim = view.anim;
+  const pieceAt = (r, c, px, py, radius, alpha) => {
+    const p = view.board[r * COLS + c];
+    if (!p) return;
+    if (alpha !== undefined) ctx.globalAlpha = alpha;
+    drawPiece(ctx, p.kind, p.side, px, py, radius, {
+      trapped: isTrappedAt(p.side, r, c),
+      swimming: p.kind === "RAT" && terrainAt(r, c) === "river",
+    });
+    ctx.globalAlpha = 1;
+  };
   for (let r = 0; r < ROWS; r++) {
     for (let c = 0; c < COLS; c++) {
-      const p = view.board[r * COLS + c];
-      if (!p) continue;
+      if (!view.board[r * COLS + c]) continue;
       if (anim && anim.tr === r && anim.tc === c) continue; // drawn below
       const v = viewSquare(r, c, flipped);
       const { x, y } = squareXY(v.r, v.c, layout);
-      drawPiece(ctx, p.kind, p.side, x + sq / 2, y + sq / 2, sq * 0.44);
+      pieceAt(r, c, x + sq / 2, y + sq / 2, sq * 0.44);
     }
   }
   if (anim) {
@@ -280,9 +314,17 @@ export function renderBoard(ctx, view) {
     const pa = squareXY(a.r, a.c, layout);
     const pb = squareXY(b.r, b.c, layout);
     const t = Math.min(1, Math.max(0, anim.t));
+    // The captured piece fades on its square while the attacker lands.
+    if (anim.victim) {
+      ctx.globalAlpha = Math.max(0, 1 - t * 1.4);
+      drawPiece(ctx, anim.victim.kind, anim.victim.side, pb.x + sq / 2, pb.y + sq / 2, sq * 0.44 * (1 - t * 0.25), {});
+      ctx.globalAlpha = 1;
+    }
+    // Steps glide low; river jumps arc high and swell mid-flight.
+    const arcH = anim.jump ? sq * 0.85 : sq * 0.1;
+    const lift = Math.sin(Math.PI * t);
     const x = pa.x + (pb.x - pa.x) * t + sq / 2;
-    const y = pa.y + (pb.y - pa.y) * t + sq / 2;
-    const p = view.board[anim.tr * COLS + anim.tc];
-    if (p) drawPiece(ctx, p.kind, p.side, x, y, sq * 0.44);
+    const y = pa.y + (pb.y - pa.y) * t + sq / 2 - arcH * lift;
+    pieceAt(anim.tr, anim.tc, x, y, sq * 0.44 * (1 + lift * 0.14));
   }
 }

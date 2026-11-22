@@ -33,6 +33,7 @@ fi
 
 echo "== rules digest gate =="
 python tools/check_rules_digest.py
+node tools/check_theme_parity.mjs
 
 echo "== Rust tests =="
 export CORPUS_PATH="$ROOT/tests/golden/corpus.txt"

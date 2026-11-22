@@ -10,6 +10,7 @@
 pub mod adapter;
 pub mod font;
 pub mod render;
+pub mod theme;
 
 #[cfg(target_arch = "wasm32")]
 mod guest {
@@ -90,8 +91,9 @@ mod guest {
     fn conv_snapshot(s: Snapshot) -> WireSnapshot {
         WireSnapshot {
             rev: s.rev,
-            // Only the first 63 board cells and last history move are ever
-            // consumed (adapter/renderer); do not duplicate hostile lists.
+            // Only the first 63 board cells are consumed. History is capped
+            // at 4096 before copying; render uses its last move, while the
+            // adapter may validate the full replay for search context.
             board: s
                 .board
                 .into_iter()
@@ -100,13 +102,10 @@ mod guest {
                 .collect(),
             first_side: conv_side(s.first_side),
             to_play: conv_side(s.to_play),
-            history: s
-                .history
-                .into_iter()
-                .last()
-                .into_iter()
-                .map(conv_move)
-                .collect(),
+            history: {
+                let skip = s.history.len().saturating_sub(4096);
+                s.history.into_iter().skip(skip).map(conv_move).collect()
+            },
             no_capture_plies: s.no_capture_plies,
             status: conv_phase(s.status),
             winner: s.winner.map(conv_side),

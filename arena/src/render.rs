@@ -14,28 +14,9 @@ pub const HEIGHT: usize = 576;
 pub const SQ: i32 = 64;
 pub const FRAME_BYTES: usize = WIDTH * HEIGHT * 4;
 
-type Rgb = [u8; 3];
+use crate::theme::*;
 
-const LAND_A: Rgb = [65, 128, 74]; // #41804a
-const LAND_B: Rgb = [53, 112, 58]; // #35703a
-const RIVER: Rgb = [43, 107, 140]; // #2b6b8c
-const RIVER_DEEP: Rgb = [33, 90, 120]; // #215a78
-const RIVER_LINE: Rgb = [168, 216, 232]; // #a8d8e8
-const TRAP: Rgb = [201, 162, 106]; // #c9a26a
-const TRAP_MARK: Rgb = [122, 58, 28];
-const DEN: Rgb = [220, 184, 78]; // #dcb84e
-const DEN_LINE: Rgb = [94, 62, 12];
-const GRID: Rgb = [18, 28, 18];
-const GOLD: Rgb = [217, 182, 74];
-const LAST_WASH: Rgb = [255, 214, 110];
-const BLUE: Rgb = [37, 99, 196]; // TOP #2563c4
-const BLUE_DARK: Rgb = [22, 61, 125]; // #163d7d
-const RED: Rgb = [194, 59, 50]; // BOTTOM #c23b32
-const RED_DARK: Rgb = [126, 35, 29]; // #7e231d
-const FACE: Rgb = [245, 237, 217]; // #f5edd9
-const INK: Rgb = [36, 26, 16]; // #241a10
-const BADGE_TEXT: Rgb = [255, 246, 226];
-const BAND: Rgb = [22, 34, 24];
+const LAST_WASH: Rgb = SELECT;
 
 fn side_colors(owner: WireSide) -> (Rgb, Rgb) {
     match owner {
@@ -316,6 +297,7 @@ fn draw_terrain(f: &mut Frame, engine_idx: i32, flipped: bool) {
     } else {
         let col = if (vr + vc) % 2 == 0 { LAND_A } else { LAND_B };
         f.fill_rect(x, y, SQ, SQ, col);
+        f.blend_rect(x, y, SQ, 3, [255, 255, 255], 7, 100);
     }
 }
 
@@ -477,6 +459,27 @@ fn draw_piece(f: &mut Frame, p: &WirePiece, cx: f32, cy: f32) {
     f.disc(cx, cy, r * 0.93, base);
     f.disc(cx, cy, r * 0.74, FACE);
     draw_animal(f, p.kind, cx, cy - r * 0.12, r * 0.56);
+    // Cream-cutout facial details (ink on ink would be invisible).
+    {
+        let gy = cy - r * 0.12;
+        let u = r * 0.56 / 10.0;
+        match p.kind {
+            Piece::Rat => f.disc(cx - 1.6 * u, gy - 0.2 * u, 0.55 * u, FACE),
+            Piece::Cat | Piece::Dog | Piece::Wolf => {
+                let dy = if p.kind == Piece::Cat { 0.2 } else { -0.5 };
+                f.disc(cx - 1.5 * u, gy + dy * u, 0.55 * u, FACE);
+                f.disc(cx + 1.5 * u, gy + dy * u, 0.55 * u, FACE);
+                if p.kind == Piece::Dog {
+                    f.ellipse(cx, gy + 1.9 * u, 0.8 * u, 0.55 * u, INK);
+                }
+            }
+            Piece::Tiger => {
+                f.disc(cx - 1.5 * u, gy + 1.2 * u, 0.5 * u, INK);
+                f.disc(cx + 1.5 * u, gy + 1.2 * u, 0.5 * u, INK);
+            }
+            _ => {}
+        }
+    }
     // Name plate (readable on both colors), at the bottom of the disc.
     let name = p.kind.name();
     let tw = text_width(name, 1) as i32;
@@ -541,7 +544,22 @@ pub fn draw_frame(snapshot: &WireSnapshot, flipped: bool, progress: u16) -> Vec<
             let (ax, ay) = cell_center(mv.src as i32, flipped);
             let (bx, by) = cell_center(mv.dst as i32, flipped);
             let t = progress as f32 / 1000.0;
-            draw_piece(&mut f, p, ax + (bx - ax) * t, ay + (by - ay) * t);
+            // River jumps (span > 1 square) arc; steps glide. Pure
+            // function of (src, dst, progress): seek-safe.
+            let span = ((mv.dst as i32 / 7) - (mv.src as i32 / 7)).abs()
+                + ((mv.dst as i32 % 7) - (mv.src as i32 % 7)).abs();
+            let arc_h = if span > 1 {
+                SQ as f32 * 0.85
+            } else {
+                SQ as f32 * 0.1
+            };
+            let lift = (std::f32::consts::PI * t).sin();
+            draw_piece(
+                &mut f,
+                p,
+                ax + (bx - ax) * t,
+                ay + (by - ay) * t - arc_h * lift,
+            );
         }
     }
     // Terminal banner.

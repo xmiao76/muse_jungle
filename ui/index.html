@@ -11,27 +11,34 @@
 <main id="app">
   <section id="screen-menu" class="screen">
     <div class="menu-card">
-      <h1>Jungle</h1>
-      <p class="subtitle">Dou Shou Qi — the game of animals</p>
+      <header class="masthead">
+        <h1>Jungle</h1>
+        <p class="subtitle">Dou Shou Qi — the game of animals</p>
+        <canvas id="menu-parade" class="parade" width="816" height="112" aria-hidden="true"></canvas>
+      </header>
+      <p id="loading-status" class="loading" role="status">Loading engine…</p>
       <div class="setup">
-        <label>AI strength
-          <select id="setup-difficulty">
-            <option value="easy">Easy</option>
-            <option value="medium" selected>Medium</option>
-            <option value="hard">Hard</option>
-          </select>
-        </label>
-        <label>Who moves first, playing Red?
-          <select id="setup-first">
-            <option value="human" selected>You</option>
-            <option value="ai">AI</option>
-          </select>
-        </label>
-        <label class="row"><input type="checkbox" id="setup-aivai"> Watch AI vs AI</label>
+        <fieldset class="seg-field">
+          <legend>AI strength</legend>
+          <div id="setup-difficulty" class="seg" role="radiogroup" aria-label="AI strength" data-value="medium">
+            <button type="button" id="opt-diff-easy" role="radio" aria-checked="false">Easy</button>
+            <button type="button" id="opt-diff-medium" role="radio" aria-checked="true" class="on">Medium</button>
+            <button type="button" id="opt-diff-hard" role="radio" aria-checked="false">Hard</button>
+          </div>
+        </fieldset>
+        <fieldset class="seg-field">
+          <legend>First mover (plays Red)</legend>
+          <div id="setup-first" class="seg" role="radiogroup" aria-label="First mover" data-value="human">
+            <button type="button" id="opt-first-human" role="radio" aria-checked="true" class="on">You play Red, move first</button>
+            <button type="button" id="opt-first-ai" role="radio" aria-checked="false">AI plays Red; you play Blue</button>
+          </div>
+        </fieldset>
+        <label class="row toggle"><input type="checkbox" id="setup-aivai"> <span>Watch AI vs AI</span></label>
       </div>
       <div class="menu-buttons">
-        <button id="btn-start" class="primary">Start game</button>
+        <button id="btn-start" class="primary" disabled>Start game</button>
         <button id="btn-help">How to play</button>
+        <button id="btn-retry" hidden>Retry engine</button>
       </div>
       <p id="menu-info" class="info">Loading engine…</p>
       <div id="arena-box" hidden>
@@ -50,16 +57,19 @@
   <section id="screen-game" class="screen" hidden>
     <div id="game-wrap">
       <div id="board-col">
-        <canvas id="board" width="800" height="600"></canvas>
+        <canvas id="board" width="800" height="600" tabindex="0" role="application"
+          aria-label="Jungle board. Arrow keys move the cursor, Enter selects and moves, Escape cancels. U undo, F flip, M mute, H help."></canvas>
       </div>
       <aside id="side-panel">
         <div id="turn-label">Red to move</div>
+        <div id="live-status" class="visually-hidden" aria-live="polite"></div>
         <div id="thinking" hidden>AI is thinking…</div>
         <div id="status-counts"></div>
+        <div id="selected-detail"></div>
         <div class="panel-row">
           <button id="btn-undo">Undo</button>
           <button id="btn-flip">Flip board</button>
-          <button id="btn-mute">Mute</button>
+          <button id="btn-mute" aria-pressed="false">Mute</button>
           <button id="btn-menu2">Menu</button>
         </div>
         <h2>Moves</h2>
@@ -71,14 +81,16 @@
   </section>
 
   <div id="overlay-help" class="overlay" hidden>
-    <div class="dialog">
+    <div id="help-dialog" class="dialog" role="dialog" aria-modal="true" aria-label="How to play Jungle" tabindex="-1">
       <div id="help-body"></div>
       <button id="btn-close-help" class="primary">Back</button>
     </div>
   </div>
 
   <div id="overlay-end" class="overlay" hidden>
-    <div class="dialog">
+    <div class="dialog end-dialog" role="dialog" aria-modal="true" aria-labelledby="end-title">
+      <div class="end-emblem" aria-hidden="true"></div>
+      <h2 id="end-title">Game over</h2>
       <p id="end-text"></p>
       <button id="btn-rematch" class="primary">Rematch</button>
       <button id="btn-endmenu">Menu</button>

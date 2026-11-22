@@ -5,7 +5,7 @@
 // and tests/arena/*. Tests may skip when node_modules is absent.
 import { transpile } from "@bytecodealliance/jco-transpile";
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, resolve, sep } from "node:path";
 import { pathToFileURL } from "node:url";
 import { ROOT } from "./artifact.mjs";
@@ -40,13 +40,28 @@ export async function transpileToDir(wasmPath, outDir, name, instantiation = "sy
  * Each instantiate() call creates a fresh, isolated instance.
  */
 export async function loadComponent(wasmPath, name) {
+  if (!/^[A-Za-z0-9_-]+$/.test(name)) throw new Error(`invalid component cache name ${name}`);
   const bytes = readFileSync(wasmPath);
   const sha256 = createHash("sha256").update(bytes).digest("hex");
   const dir = resolve(ROOT, "target", "jco", `${name}-${sha256.slice(0, 12)}`);
   const jsPath = resolve(dir, `${name}.js`);
+  const marker = resolve(dir, ".complete");
   let info = null;
-  if (!existsSync(jsPath)) {
-    info = await transpileToDir(wasmPath, dir, name, "sync");
+  if (!existsSync(marker)) {
+    // Concurrent shard processes may load the same component. Transpile into
+    // a private directory and publish it with one rename, so no reader can
+    // ever observe a half-written core module.
+    const tmp = `${dir}.tmp-${process.pid}-${Date.now()}`;
+    info = await transpileToDir(wasmPath, tmp, name, "sync");
+    writeFileSync(resolve(tmp, ".complete"), "");
+    try {
+      if (existsSync(dir) && !existsSync(marker)) rmSync(dir, { recursive: true, force: true });
+      renameSync(tmp, dir);
+    } catch {
+      // Another process published first; its copy is complete. Drop ours.
+      rmSync(tmp, { recursive: true, force: true });
+      if (!existsSync(marker)) throw new Error(`could not publish transpiled component to ${dir}`);
+    }
   }
   const mod = await import(pathToFileURL(jsPath).href);
   const coreCache = new Map();

@@ -7,6 +7,7 @@ import assert from "node:assert/strict";
 import { createApp } from "../../ui/js/main.js";
 import { Sfx } from "../../ui/js/audio.js";
 import { makeDocument, makeCanvas, APP_IDS } from "./stubs.mjs";
+import { computeLayout } from "../../ui/js/layout.js";
 import { MockTransport } from "./mock-transport.mjs";
 
 const tick = async (n = 8) => {
@@ -53,6 +54,12 @@ test("boot shows menu with engine info", async () => {
   assert.equal(h.els["screen-menu"].hidden, false);
   assert.equal(h.els["screen-game"].hidden, true);
   assert.match(h.els["menu-info"].textContent, /0\.0-test/);
+  assert.equal(h.els["btn-start"].disabled, false); // enabled once engine ready
+  assert.match(h.els["loading-status"].textContent, /Ready/);
+  assert.equal(h.els["opt-diff-medium"].getAttribute("aria-checked"), "true");
+  await h.els["opt-diff-hard"].fire("click", {});
+  assert.equal(h.els["setup-difficulty"].dataset.value, "hard");
+  assert.equal(h.els["opt-diff-hard"].getAttribute("aria-checked"), "true");
 });
 
 test("full game flow: select, move, AI reply, capture, undo, flip, mute", async () => {
@@ -82,7 +89,9 @@ test("full game flow: select, move, AI reply, capture, undo, flip, mute", async 
   assert.equal(S.history.length, 2); // human + AI reply
   assert.equal(S.sideToMove, "BOTTOM");
   assert.equal(S.thinking, false);
-  assert.match(h.els["move-list"].innerHTML, /6,6-5,6:RAT:0:0/);
+  assert.match(h.els["move-list"].innerHTML, /6,6-5,6:RAT:0:0/); // wire kept in title
+  assert.match(h.els["move-list"].innerHTML, /Rat g3-g4/); // readable notation shown
+  assert.match(h.els["live-status"].textContent, /Red \(you\) to move/);
 
   // Undo returns to a fresh human turn.
   await h.click("btn-undo");
@@ -241,16 +250,48 @@ test("clicks map through a CSS-scaled canvas", async () => {
   h.els["setup-first"].value = "human";
   await h.click("btn-start");
   await tick();
-  // boot did resize(800,600,1): layout sq=64, x=176, y=12.
-  assert.equal(h.app.S.layout.sq, 64);
+  // boot did resize(800,600,1): the layout reserves the frame band.
+  const L = computeLayout(800, 600);
+  assert.deepEqual(
+    { sq: h.app.S.layout.sq, x: h.app.S.layout.x, y: h.app.S.layout.y },
+    { sq: L.sq, x: L.x, y: L.y },
+  );
   // Backing matches display by construction (resize pins canvas style).
   assert.equal(h.canvas.style.width, "800px");
   assert.equal(h.canvas.style.height, "600px");
   // Display at half size: rect 400×300 over an 800×600 store (safety path).
   h.canvas.getBoundingClientRect = () => ({ left: 0, top: 0, width: 400, height: 300 });
   h.mock.forMap["6,6"] = [mk(6, 6, 5, 6, "RAT", "BOTTOM")];
-  // Engine (6,6), unflipped view (6,6) → board (592,428) → display half.
-  await h.canvas.fire("click", { clientX: 296, clientY: 214 });
+  // Engine (6,6), unflipped view (6,6) → its board centre → display half.
+  const cx = L.x + 6.5 * L.sq;
+  const cy = L.y + 6.5 * L.sq;
+  await h.canvas.fire("pointerdown", { button: 0, clientX: cx / 2, clientY: cy / 2 });
   assert.deepEqual(h.app.S.selected, { r: 6, c: 6 });
   assert.equal(h.app.S.hints.length, 1);
+});
+
+test("keyboard-only move: arrows, Enter, Esc", async () => {
+  const h = buildHarness();
+  await h.app.boot();
+  h.els["setup-first"].value = "human";
+  await h.click("btn-start");
+  await tick();
+  const S = h.app.S;
+  const key = async (k) => { await h.canvas.fire("keydown", { key: k }); await tick(); };
+  assert.deepEqual(S.focusSq, { r: 4, c: 3 });
+  await key("ArrowDown"); await key("ArrowDown");
+  await key("ArrowRight"); await key("ArrowRight"); await key("ArrowRight");
+  assert.deepEqual(S.focusSq, { r: 6, c: 6 });
+  h.mock.forMap["6,6"] = [mk(6, 6, 5, 6, "RAT", "BOTTOM")];
+  await key("Enter");
+  assert.deepEqual(S.selected, { r: 6, c: 6 });
+  await key("Escape");
+  assert.equal(S.selected, null);
+  await key("Enter");
+  h.mock.aiScript.push({ move: mk(2, 0, 3, 0, "RAT", "TOP") });
+  await key("ArrowUp");
+  assert.deepEqual(S.focusSq, { r: 5, c: 6 });
+  await key("Enter");
+  await tick();
+  assert.equal(S.history.length, 2);
 });

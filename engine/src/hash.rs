@@ -49,7 +49,7 @@ fn splitmix64(mut x: u64) -> u64 {
     z ^ (z >> 31)
 }
 
-fn piece_key(sq: usize, side: Side, rank: u8) -> u64 {
+pub(crate) fn piece_key(sq: usize, side: Side, rank: u8) -> u64 {
     let side_bit = match side {
         Side::Top => 0u64,
         Side::Bottom => 1u64,
@@ -57,7 +57,7 @@ fn piece_key(sq: usize, side: Side, rank: u8) -> u64 {
     splitmix64((sq as u64) * 32 + side_bit * 16 + rank as u64)
 }
 
-const SIDE_KEY: u64 = 0xD1B5_3C7A_9E2F_41A9;
+pub(crate) const SIDE_KEY: u64 = 0xD1B5_3C7A_9E2F_41A9;
 
 pub fn hash_position(board: &Board, side: Side) -> u64 {
     let mut h = 0u64;
@@ -87,6 +87,31 @@ mod tests {
         assert_ne!(
             hash_position(&b, Side::Top),
             hash_position(&b, Side::Bottom)
+        );
+    }
+
+    #[test]
+    fn incremental_hash_matches_recompute_through_apply_and_undo() {
+        use crate::movegen::{apply, gen_moves_sorted, undo, State};
+        let mut state = State::from_board(initial_board(), Side::Bottom);
+        let mut history = Vec::new();
+        for ply in 0..24 {
+            assert_eq!(state.hash, hash_position(&state.board, state.side));
+            let moves = gen_moves_sorted(&state);
+            if moves.is_empty() {
+                break;
+            }
+            let mv = moves[(ply * 7 + 3) % moves.len()];
+            let captured = apply(&mut state, mv);
+            history.push((mv, captured));
+        }
+        while let Some((mv, captured)) = history.pop() {
+            undo(&mut state, mv, captured);
+            assert_eq!(state.hash, hash_position(&state.board, state.side));
+        }
+        assert_eq!(
+            state.hash,
+            State::from_board(initial_board(), Side::Bottom).hash
         );
     }
 }
