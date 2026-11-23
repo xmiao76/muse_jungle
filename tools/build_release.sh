@@ -1,6 +1,6 @@
 #!/bin/sh
 # One-command release: produces and verifies the committed artifacts in
-# release/ (jungle-muse-<version>.wasm, index.html, arena-info.json and
+# release/ (identity-derived .wasm, index.html, arena-info.json and
 # SHA256.txt). Fail-fast: any failing gate stops the release.
 #
 #   sh tools/build_release.sh
@@ -59,10 +59,10 @@ node --test tests/js/*.test.mjs
 node --test tests/arena/*.test.mjs
 
 echo "== hashes =="
-VERSION=$(sed -n 's/^version = "\(.*\)"/\1/p' arena/Cargo.toml | head -1)
-WASM="release/jungle-muse-$VERSION.wasm"
+FILENAME=$(node tools/arena/release-filename.mjs)
+WASM="release/$FILENAME"
 if command -v sha256sum >/dev/null 2>&1; then SUM="sha256sum"; else SUM="shasum -a 256"; fi
-(cd release && $SUM "jungle-muse-$VERSION.wasm" index.html > SHA256.txt)
+(cd release && $SUM "$FILENAME" index.html > SHA256.txt)
 cat release/SHA256.txt
 test -s "$WASM" && test -s release/index.html && test -s release/arena-info.json
 echo "RELEASE OK: $WASM + release/index.html (commit both, plus release/SHA256.txt and release/arena-info.json)"

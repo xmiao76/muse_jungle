@@ -2,12 +2,15 @@
 //!
 //! Move generation itself never consults the clocks, so perft and the golden
 //! corpus are unaffected by them. Terminal adjudication follows canonical
-//! `desktop-jungle-v1` order: den, elimination, immobilization, no-capture.
+//! `desktop-jungle-v2` order: den, elimination, immobilization, repetition,
+//! no-capture.
 
 use crate::movegen::{gen_moves, winner as den_winner, Move, Side, Square, State};
 
 /// Plies without a capture after which the game is drawn.
 pub const DRAW_PLIES: u32 = 100;
+/// Occurrences of one position (board + side to move) that draw the game.
+pub const REPETITION_LIMIT: usize = 3;
 
 /// Terminal/ongoing status with the canonical wire reason string.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -133,6 +136,15 @@ impl Game {
         }
         if gen_moves(&self.state).is_empty() {
             return Outcome::Won(self.state.side.opposite(), "immobilization");
+        }
+        if self
+            .position_hashes
+            .iter()
+            .filter(|&&h| h == self.state.hash)
+            .count()
+            >= REPETITION_LIMIT
+        {
+            return Outcome::Drawn("repetition");
         }
         if self.since_capture >= DRAW_PLIES {
             return Outcome::Drawn("no-capture");

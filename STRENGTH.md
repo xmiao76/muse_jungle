@@ -269,6 +269,21 @@ Windows 10, 8 logical CPUs, Node 26, 6-7 concurrent shards.
 | 21b | same | 100k | 60 | 50.0% | +0.0 [+0.0, +0.0] | 52/120 | identical games: all 60 pairs 1–1 |
 | 22 | WIT `github-url` rebuild `b3df0798` vs shipped `135c09c7` | 20k | 200 | 50.0% | +0.0 [+0.0, +0.0] | 162/400 | identical games: all 200 pairs 1–1 |
 | 22b | same | 100k | 60 | 50.0% | +0.0 [+0.0, +0.0] | 52/120 | identical games: all 60 pairs 1–1 |
+| 23 | **v2 suite**: first v2 build `aa194964` vs itself (null test, v2 referee) | 5k | 50 | 50.0% | +0.0 [+0.0, +0.0] | 24/100 | harness sanity under v2 (10 repetition draws) |
+| 24 | **v2 suite**: first v2 build `aa194964` (vs previous release `b3df0798`, v2 referee) | 20k | 400 | 48.3% | −11.7 [−28.1, +4.6] | 359/800 | inconclusive, gate tripped → investigate |
+| 24b | same | 1k | 200 | 52.6% | +18.3 [−4.2, +40.9] | 57/400 | inconclusive |
+| 24c | same | 5k | 200 | 51.1% | +7.8 [−14.0, +29.7] | 151/400 | inconclusive |
+| 24d | same | 100k | 100 | 48.5% | −10.4 [−38.3, +17.3] | 110/200 | inconclusive |
+| 24e | same | 500k | 40 | 45.0% | −34.9 [−65.9, −4.4] | 62/80 | regression at the largest budget |
+| 25 | **v2 suite**: first v2 build `aa194964` (vs **v1.0.0**, v2 referee) | 20k | 400 | 83.1% | **+277.0 [+257.2, +298.5]** | 250/800 | headline under v2 rules |
+| 26 | TT-restored-at-second-occurrence candidate `2ced3e51` (vs first v2 build) | 20k | 400 | 50.2% | +1.7 [−6.3, +9.7] | 364/800 | TT bypass was not the cause |
+| 26b | same | 500k | 40 | 48.8% | −8.7 [−33.0, +15.6] | 64/80 | rejected (no difference) |
+| 27 | second-occurrence-drawish candidate `1552e273` (vs first v2 build) | 20k | 400 | 51.9% | +13.5 [−2.6, +29.6] | 365/800 | directionally restoring the anti-loop heuristic |
+| 27b | same | 500k | 40 | 55.0% | **+34.9 [+2.0, +68.3]** | 62/80 | **kept** (CI excludes 0 where the deficit was) |
+| 28 | **final v1.2.0** `9abcbd5e` (vs previous release `b3df0798`, v2 referee) | 20k | 400 | 49.6% | −2.6 [−7.1, +1.9] | 356/800 | statistically identical (384/400 pairs split) |
+| 28b | same | 500k | 40 | 49.4% | −4.3 [−23.6, +14.9] | 55/80 | statistically identical (35/40 pairs split) |
+| 29 | **final suite ordering**: Medium vs Easy, first v2 build @100k host budget | 100k | 100 | 81.8% | **+260.5 [+215.1, +315.0]** | 47/200 | Medium > Easy |
+| 29b | Hard vs Medium, first v2 build | 100k | 100 | 70.3% | **+149.3 [+115.0, +186.5]** | 91/200 | Hard > Medium |
 
 Stop rule reached: the minimum gate is met by a wide margin (row 12) and
 the last candidates (T2, E4c, E3b) were rejected in a row. The engine is
@@ -300,7 +315,27 @@ node-budget search code changed. Admission is now 55 checks. Standalone
 timing after the change (`tools/bench_standalone.mjs`, shell-style
 deadlines, 40 moves from the opening): Hard p50/p95/max 951/958/963 ms —
 every request inside the 1,000 ms ceiling; Medium 43/123/132 ms; Easy
-3/9/14 ms. All plan strength gates pass with wide margins, and the
+3/9/14 ms.
+
+Rules-v2 update (2026-11-23, game version 1.2.0): threefold repetition is
+now a draw, the WIT gained `model-platform`, and the release identity/title/
+filename are composed from one constants module. The first v2 build
+(`aa194964`, searching second occurrences normally) measured −11.7 Elo
+[−28.1, +4.6] at 20k and −34.9 [−65.9, −4.4] at 500k against the previous
+release under the v2 referee (rows 24–24e). Restoring TT use at second
+occurrences was neutral (+1.7 @20k, −8.7 @500k, rows 26/26b); restoring
+the pre-v2 drawish score for a *second* occurrence (exact thirds remain
+terminal) recovered +13.5 [−2.6, +29.6] @20k and +34.9 [+2.0, +68.3] @500k
+against the first v2 build (rows 27/27b) and was kept. The shipped 1.2.0
+component (`9abcbd5e`, 90,213 bytes) then measured statistically identical
+to the previous release under v2 rules: −2.6 [−7.1, +1.9] @20k (384/400
+pairs split) and −4.3 [−23.6, +14.9] @500k (rows 28/28b). Against frozen
+v1.0.0 under the v2 referee the first v2 build scored +277.0
+[+257.2, +298.5] @20k (row 25). Final standalone Hard timing: 40 moves
+951/954/955 ms and a full 68-ply drawn AI-vs-AI game at 947/953/955 ms.
+Admission is now 57 checks.
+
+All plan strength gates pass with wide margins, and the
 difficulty ordering is Easy < Medium < Hard head-to-head (rows 19/19b). There
 were no forfeits in any row 17–19 match (the harness per-move deadline there
 is the Arena default of 5 s). Idle-machine timings afterwards (single

@@ -64,8 +64,16 @@ test("single-file HTML: self-contained, payload hashes match artifacts", async (
   const componentBytes = readFileSync(join(REPO, "release", info.filename));
   assert.equal(sha256(arenaEmbedded), sha256(componentBytes));
   assert.equal(info.sha256, sha256(componentBytes), "injected SHA-256 is the file's");
-  assert.equal(info.info.rulesId, "desktop-jungle-v1");
+  assert.equal(info.info.rulesId, "desktop-jungle-v2");
   assert.equal(info.info.githubUrl, "https://github.com/xmiao76/muse_jungle");
+  assert.equal(info.info.model, "muse-wonder-full-1.0-contributor");
+  assert.equal(info.info.codeAgent, "DeepSeek Harness");
+  assert.equal(info.info.modelPlatform, "official");
+  assert.equal(
+    info.info.title,
+    "Jungle — muse-wonder-full-1.0-contributor · DeepSeek Harness · official",
+  );
+  assert.equal(info.info.engineVersion, "0.3.0");
 
   // Boot the app on the embedded engine bytes and play the Red opening.
   globalThis.__jungleArenaInfo = { ...info, bytesB64: "stub" };
@@ -90,10 +98,11 @@ test("single-file HTML: self-contained, payload hashes match artifacts", async (
     const els = doc.els;
     await app.boot();
     assert.ok(
-      els["menu-info"].textContent.includes(`Muse Jungle ${info.info.gameVersion}`),
-      "menu shows the component's own title + game-version",
+      els["menu-info"].textContent.includes(`${info.info.title} ${info.info.gameVersion}`),
+      "menu shows the component's composed title + game-version",
     );
-    assert.match(els["menu-info"].textContent, /meta-muse-wonder/);
+    assert.match(els["menu-info"].textContent, /muse-wonder-full-1\.0-contributor/);
+    assert.match(els["menu-info"].textContent, /Platform official/);
     assert.equal(els["github-link"].hidden, false);
     assert.equal(els["github-link"].href, info.info.githubUrl);
     assert.match(els["github-link"].textContent, /xmiao76\/muse_jungle/);
@@ -153,7 +162,7 @@ test("generated single-file bundle executes and plays its opening", async (t) =>
     await import(`${pathToFileURL(execPath).href}?run=${Date.now()}`);
     await ticks(60);
     const els = doc.els;
-    assert.match(els["menu-info"].textContent, /Muse Jungle /);
+    assert.match(els["menu-info"].textContent, /Jungle — muse-wonder-full-1\.0-contributor/);
     assert.equal(els["github-link"].href, "https://github.com/xmiao76/muse_jungle");
     assert.equal(els["arena-box"].hidden, false);
     assert.equal(globalThis.__jungleTransport.usingFallback, true, "Node has no Worker; generated bundle uses its embedded fallback");

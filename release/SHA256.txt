@@ -1,2 +1,2 @@
-b3df07984b22499048a3c301670919f8d0e0c7bbe30310f601521040c00960fc *jungle-muse-1.1.0.wasm
-b286d30a58efb5ab8687411aa4d0f82ed5b0d5e53b43a774d4de7898128e58b7 *index.html
+9abcbd5eb9b03c4c8eee8a146a27ea253e2dd6314288820a33cdc8565b987d46 *jungle-muse-wonder-full-1-0-contributor-deepseek-harness-official-1.2.0.wasm
+67dddf2c9b38a950bffa215ee5bc0f66d1511d18424253cae431b3b11d99d2f4 *index.html

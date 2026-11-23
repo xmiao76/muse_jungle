@@ -31,8 +31,8 @@ grep -q 'js/web-main.js' "$OUT/index.html"
 # Arena download: copy the release component + metadata if built. If one
 # exists without the other, or the metadata does not describe these exact
 # bytes, fail instead of publishing a stale SHA-256/download.
-VERSION=$(sed -n 's/^version = "\(.*\)"/\1/p' "$ROOT/arena/Cargo.toml" | head -1)
-COMPONENT="$ROOT/release/jungle-muse-$VERSION.wasm"
+FILENAME=$(node "$ROOT/tools/arena/release-filename.mjs")
+COMPONENT="$ROOT/release/$FILENAME"
 INFO="$ROOT/release/arena-info.json"
 [ -s "$INFO" ] || INFO="$ROOT/target/arena-info.json"
 if [ -s "$COMPONENT" ] || [ -s "$INFO" ]; then
@@ -46,14 +46,14 @@ if [ -s "$COMPONENT" ] || [ -s "$INFO" ]; then
     else
         HASH=$(shasum -a 256 "$COMPONENT" | awk '{print $1}')
     fi
-    if ! grep -Fq "\"filename\": \"jungle-muse-$VERSION.wasm\"" "$INFO" || ! grep -Fq "\"sha256\": \"$HASH\"" "$INFO"; then
-        echo "arena-info.json is stale for jungle-muse-$VERSION.wasm" >&2
+    if ! grep -Fq "\"filename\": \"$FILENAME\"" "$INFO" || ! grep -Fq "\"sha256\": \"$HASH\"" "$INFO"; then
+        echo "arena-info.json is stale for $FILENAME" >&2
         echo "Run sh tools/build_arena.sh to refresh admission metadata." >&2
         exit 1
     fi
-    cp "$COMPONENT" "$OUT/jungle-muse-$VERSION.wasm"
+    cp "$COMPONENT" "$OUT/$FILENAME"
     cp "$INFO" "$OUT/arena-info.json"
-    echo "arena download: jungle-muse-$VERSION.wasm + arena-info.json (sha256 $HASH)"
+    echo "arena download: $FILENAME + arena-info.json (sha256 $HASH)"
 else
     echo "NOTE: no release component/arena-info.json - Download Arena .wasm will be hidden on the site." >&2
     echo "      Run sh tools/build_arena.sh to include it." >&2
@@ -62,7 +62,7 @@ fi
 cat >"$OUT/_headers" <<EOF
 /js/jungle_engine.wasm
   Content-Type: application/wasm
-/jungle-muse-$VERSION.wasm
+/$FILENAME
   Content-Type: application/wasm
 EOF
 

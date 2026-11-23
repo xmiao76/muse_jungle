@@ -108,7 +108,8 @@ fn move_json(m: &host::MoveView) -> serde_json::Value {
 fn status_json(h: &Host, s: &host::StatusView) -> serde_json::Value {
     serde_json::json!({
         "side": s.side, "terminal": s.terminal, "winner": s.winner,
-        "draw": s.draw, "plies": s.plies, "since_capture": s.since_capture,
+        "draw": s.draw, "resultReason": s.result_reason,
+        "plies": s.plies, "since_capture": s.since_capture,
         "captured": s.captured, "board": h.board_string(),
     })
 }
@@ -123,6 +124,7 @@ fn reply_json_parts(r: &host::Reply, board: &str) -> serde_json::Value {
         "move": r.mv.as_ref().map(move_json),
         "side": r.status.side, "terminal": r.status.terminal,
         "winner": r.status.winner, "draw": r.status.draw,
+        "resultReason": r.status.result_reason,
         "board": board, "captured": r.status.captured,
     })
 }

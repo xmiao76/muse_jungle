@@ -13,34 +13,40 @@ The complete brief is [`jungle_prompt.md`](jungle_prompt.md).
 | Output | What you do | What runs |
 |---|---|---|
 | Standalone web game | Open the hosted site (below), choose difficulty and who moves first (playing Red), and play against the AI. | `ui/` + the Rust engine compiled to a core WebAssembly module in a Web Worker. |
-| Local test page, [`release/index.html`](release/index.html) | **Double-click it** (`file://`) — no server, no network, no build — and play the full game. Its **Download Arena .wasm** button saves the exact release component bytes. | One HTML file (329 KiB) with CSS/JS and both Wasm binaries embedded; engine in a Blob-URL worker (main-thread fallback). |
-| Arena entrant, [`release/jungle-muse-1.1.0.wasm`](release/jungle-muse-1.1.0.wasm) | Upload this one file on the Jungle Arena's Upload page, wait for every admission stage to pass, then pick **Play in left seat** or **Play in right seat**. | WebAssembly Component Model binary implementing `jungle:arena/competitor@1.0.0` (`wit/jungle.wit`) — strategy, renderer and art inside; imports only `display`. |
+| Local test page, [`release/index.html`](release/index.html) | **Double-click it** (`file://`) — no server, no network, no build — and play the full game. Its **Download Arena .wasm** button saves the exact release component bytes. | One HTML file (347 KiB) with CSS/JS and both Wasm binaries embedded; engine in a Blob-URL worker (main-thread fallback). |
+| Arena entrant, [`release/jungle-muse-wonder-full-1-0-contributor-deepseek-harness-official-1.2.0.wasm`](release/jungle-muse-wonder-full-1-0-contributor-deepseek-harness-official-1.2.0.wasm) | Upload this one file on the Jungle Arena's Upload page, wait for every admission stage to pass, then pick **Play in left seat** or **Play in right seat**. | WebAssembly Component Model binary implementing `jungle:arena/competitor@1.0.0` (`wit/jungle.wit`) — strategy, renderer and art inside; imports only `display`. |
+
+The release filename is the slugified identity
+(`jungle-<model>-<code-agent>-<model-platform>-<version>.wasm`), derived by
+the build from the one identity module (`arena/src/identity.rs`).
 
 SHA-256 (also in [`release/SHA256.txt`](release/SHA256.txt)):
 
 ```
-b3df07984b22499048a3c301670919f8d0e0c7bbe30310f601521040c00960fc  jungle-muse-1.1.0.wasm
-b286d30a58efb5ab8687411aa4d0f82ed5b0d5e53b43a774d4de7898128e58b7  index.html
+9abcbd5eb9b03c4c8eee8a146a27ea253e2dd6314288820a33cdc8565b987d46  jungle-muse-wonder-full-1-0-contributor-deepseek-harness-official-1.2.0.wasm
+67dddf2c9b38a950bffa215ee5bc0f66d1511d18424253cae431b3b11d99d2f4  index.html
 ```
 
-Rules identity: `desktop-jungle-v1`, digest
-`a0936f1eee833dd11107ed581dc7c5c2f72f0612d9fc7055c93a1d2fbb0c3d63`
-(SHA-256 of [`rules/desktop-jungle-v1.json`](rules/desktop-jungle-v1.json),
+Rules identity: `desktop-jungle-v2`, digest
+`a457bbc009e975a9eafe5ff1f8fa40ca2548f2a689b121c8c4ed99dd0f3fdc57`
+(SHA-256 of [`rules/desktop-jungle-v2.json`](rules/desktop-jungle-v2.json),
 gated by `python tools/check_rules_digest.py`).
 
 ## Model & Code Agent Statement
 
-Original game built with **Muse Spark** via **Muse Code** (CLI). The
-Arena release (game version 1.0.0) was built with
-**meta-muse-wonder-full-1.0-contributor** via **Claude Code**. Game
-version 1.1.0: engine strengthening and the UI redesign were led by
-**Claude Opus 5.5** via **Claude Code** (UI work partly by Muse/DeepSeek
-models), and final measurement, verification, and release finishing were
-done by **muse-wonder-full-1.0-contributor** via **DeepSeek Harness** —
-the component reports this combined identity from `info()` (model
-`Claude Opus 5.5 + meta-muse-wonder-full-1.0-contributor`, code agent
-`Claude Code + DeepSeek Harness`, title *Muse Jungle*, engine 0.2.0,
-runtime `Rust (wasm32-unknown-unknown) + wit-bindgen`).
+Ranked Arena identity for this program line (owner-selected; the component
+reports exactly this from `info()`, all from `arena/src/identity.rs`):
+model `muse-wonder-full-1.0-contributor`, code agent `DeepSeek Harness`,
+model platform `official`, title
+*Jungle — muse-wonder-full-1.0-contributor · DeepSeek Harness · official*,
+engine 0.3.0, runtime `Rust (wasm32-unknown-unknown) + wit-bindgen`.
+Development history: the original game was built with **Muse Spark** via
+**Muse Code** (CLI); the 1.0.0 Arena release used
+**meta-muse-wonder-full-1.0-contributor** via Claude Code; 1.1.0's engine
+strengthening and UI redesign were led by **Claude Opus 5.5** via Claude
+Code (UI partly by Muse/DeepSeek models) with measurement and release
+finishing by **muse-wonder-full-1.0-contributor** via DeepSeek Harness,
+which also implemented the 1.2.0 rules-v2/identity update.
 Source repository: <https://github.com/xmiao76/muse_jungle> — also reported
 by the component's `info()` as the required `github-url` metadata field and
 shown as a link in the game's main menu.
@@ -61,13 +67,13 @@ arena/    Arena component: snapshot adapter + embedded 448x576 RGBA
           software renderer + bitmap font (wit-bindgen guest)
 fixture/  conformance-host opponent (same WIT, always legal index 0)
 wit/      jungle.wit — the verbatim Arena contract
-rules/    desktop-jungle-v1.json — canonical rules profile (digest-gated)
+rules/    desktop-jungle-v2.json — canonical rules profile (digest-gated)
 conformance/  independent JS referee + browser host (two panes)
 desktop/  Tauri shell (native speed) + host.rs session views, tested anywhere
 ui/js/    shared UI: main, renderer, client, wasm/worker transports,
           single-file entry (single-main.js)
 public/   built static site (gitignored) — this dir alone goes to Pages
-release/  committed artifacts: jungle-muse-1.1.0.wasm, index.html, arena-info.json, SHA256.txt
+release/  committed artifacts: jungle-muse-wonder-full-1-0-contributor-deepseek-harness-official-1.2.0.wasm, index.html, arena-info.json, SHA256.txt
 ```
 
 ```bash
@@ -97,7 +103,7 @@ python -m pytest -q               # Python oracle
   extract, copy `wasm-tools(.exe)` to `tools/bin/`. CI does the same.
 - jco: `@bytecodealliance/jco-transpile 0.24.0`, dev-only in `tools/arena/`
   (`npm install` there once; `package-lock.json` committed). Node 22 in CI.
-- Verify any release file: `tools/bin/wasm-tools component wit release/jungle-muse-1.1.0.wasm`
+- Verify any release file: `tools/bin/wasm-tools component wit release/jungle-muse-wonder-full-1-0-contributor-deepseek-harness-official-1.2.0.wasm`
   must print exactly one import (`jungle:arena/display@1.0.0`) and one
   export (`jungle:arena/game@1.0.0`); `node tools/check_admission.mjs`
   runs the full Arena admission checklist locally.
@@ -133,7 +139,7 @@ locally instead, see Verification.)
 **Double-click `release/index.html`** — the complete game in one file,
 playable from `file://` with no server and no network. Red moves first;
 by default you play Red. Its menu shows the Arena file's identity and
-SHA-256, and **Download Arena .wasm** saves `jungle-muse-1.1.0.wasm`
+SHA-256, and **Download Arena .wasm** saves `jungle-muse-wonder-full-1-0-contributor-deepseek-harness-official-1.2.0.wasm`
 byte-identically for upload to the Arena.
 
 Alternatively (Windows), double-click `packaging\run_web_local.bat` — it
@@ -168,16 +174,17 @@ Rules per [Wikipedia — Jungle (board_game)](https://en.wikipedia.org/wiki/Jung
   - Elephant never captures an untrapped Rat (a trapped Rat at rank 0 *can* be captured).
   - Rat in water invulnerable to land pieces; only Rat in water can capture Rat in water; a swimming Rat cannot capture ashore.
   - Piece on opponent's trap has effective rank **0** (pre-move): capturable by any piece, and while trapped it cannot capture an untrapped piece (empty-square moves and capturing another trapped piece are fine). Leaving restores rank.
-- **Movement:** 1 orthogonal; only Rat may enter river; own den blocked; entering opponent den wins. **Red moves first** (canonical `desktop-jungle-v1`).
+- **Movement:** 1 orthogonal; only Rat may enter river; own den blocked; entering opponent den wins. **Red moves first** (canonical `desktop-jungle-v2`).
 - **River jumps:** Lion crosses 2 **or 3** water squares (both short E-W and long N-S jumps); Tiger crosses exactly 2. Any rat in the river on the path blocks the jump.
-- **Results, in canonical order:** enemy den reached (`den`) → opponent has no pieces (`elimination`) → opponent has no legal moves (`immobilization`) → 100 plies without a capture (`no-capture`, draw).
+- **Results, in canonical order:** enemy den reached (`den`) → opponent has no pieces (`elimination`) → opponent has no legal moves (`immobilization`) → the same position (all 63 squares and the side to move) occurs for the third time (`repetition`, draw) → 100 plies without a capture (`no-capture`, draw).
 
 ## Controls
 
 - **Menu** — pick AI strength (Easy / Medium / Hard) and who moves first:
   *You play Red, move first* (default) or *AI plays Red; you play Blue*,
-  plus an optional **Watch AI vs AI** toggle. The menu shows the model,
-  code agent, engine version, runtime and rules identity, and the
+  plus an optional **Watch AI vs AI** toggle. The menu shows the composed
+  title, model, code agent, model platform, engine version, runtime and
+  rules identity, a GitHub repository link, and the
   **Download Arena .wasm** card with the file's SHA-256 and upload steps.
   Start stays disabled until the engine has answered; a failed load shows
   the reason and a **Retry engine** button.
@@ -198,7 +205,8 @@ Rules per [Wikipedia — Jungle (board_game)](https://en.wikipedia.org/wiki/Jung
 - **Undo** (Human vs AI) takes back moves until it is your turn again; it
   is disabled while the AI is thinking and in AI-vs-AI.
 - **Result card** shows the winner and the reason (den, no animals left,
-  no legal move, or 100 plies without a capture) with Rematch / Menu.
+  no legal move, the same position three times, or 100 plies without a
+  capture) with Rematch / Menu.
 
 ### Difficulty (documented weakening rule)
 
@@ -259,10 +267,10 @@ WebView2 ships with Windows 10/11).
   360×640, 390×844, 720×600, 768×1024, 1280×720 and 1920×1080 are produced
   by `node tools/screenshots/screenshots.mjs --browser <chrome|edge>`.
 
-## Verification (2026-11-22, game version 1.1.0)
+## Verification (2026-11-23, game version 1.2.0)
 
-- **Admission:** `node tools/check_admission.mjs` — **PASS (55 checks)** on
-  `release/jungle-muse-1.1.0.wasm` (83,530 bytes, SHA-256 above): size,
+- **Admission:** `node tools/check_admission.mjs` — **PASS (57 checks)** on
+  the 1.2.0 component (90,213 bytes, SHA-256 above): size,
   component preamble, exact WIT world (`wasm-tools component wit`: only the
   `display` import / `game` export), jco transpile, metadata rules ID/digest
   byte-exact and required `github-url` of the form
@@ -270,39 +278,46 @@ WebView2 ships with Windows 10/11).
   nodes; both orientations present exactly one opaque 448×576 frame),
   determinism across instances and after renders,
   flip-differs/settled-identical, terminal/jump frames.
-  Opening timings inside admission: 20k nodes 20 ms, 500k (Hard) 427 ms.
-- **Strength (final suite on the release build; the shipped bytes are two
-  same-version rebuilds of it — combined attribution, then the WIT
-  `github-url` field — each re-verified to play identically over 260 paired
-  games):** paired, colour-swapped matches against frozen v1.0.0
-  through the independent JS referee — **+287.3 Elo [+266.1, +310.3]** at
-  20k nodes (400 pairs); +470.4 @1k, +418.5 @5k, +202.6 @100k, +152.4 @500k;
-  Easy < Medium < Hard confirmed head-to-head; zero forfeits. Idle-machine timings: component
-  p95 23.5 ms @20k and 536 ms @500k; standalone Hard controls each move to
-  a 1 s request ceiling (full 188-ply AI-vs-AI game: p95 952 ms, max
-  955 ms); native bench 1.197M nps (the plan's 2× NPS target was not met —
-  ≈1.4×). Full
-  methodology, kept/rejected candidates, and the 1 s-deadline stress result:
-  [`docs/evidence/v1.1.0/strength-report.md`](docs/evidence/v1.1.0/strength-report.md)
-  and the raw log in [`STRENGTH.md`](STRENGTH.md).
-- **Full matches** (`node --test tests/arena/*.test.mjs`, 7/7 pass,
+  Opening timings inside admission: 20k nodes 23 ms, 500k (Hard) 463 ms.
+- **Strength:** under the v2 referee the shipped 1.2.0 is statistically
+  identical to the previous release (−2.6 Elo [−7.1, +1.9] at 20k over 400
+  pairs; −4.3 [−23.6, +14.9] at 500k), and the v2 build scores
+  **+277.0 Elo [+257.2, +298.5]** against frozen v1.0.0 at 20k (400 pairs).
+  The migration initially regressed at 500k (−34.9) until the pre-v2
+  drawish score for a *second* occurrence was restored as a search
+  heuristic (the referee terminal remains the exact third occurrence);
+  the full investigation is in
+  [`docs/evidence/v1.2.0/strength-report.md`](docs/evidence/v1.2.0/strength-report.md).
+  The v1.1.0 final suite under v1 rules (+287.3 Elo at 20k and all other
+  budgets) is in
+  [`docs/evidence/v1.1.0/strength-report.md`](docs/evidence/v1.1.0/strength-report.md);
+  raw log for both in [`STRENGTH.md`](STRENGTH.md). Easy < Medium < Hard
+  confirmed head-to-head; zero forfeits. Idle-machine timings: component
+  p95 23.5 ms @20k and 536 ms @500k (v1.1.0 measurement; node-budget search
+  is unchanged in cost model); standalone Hard controls each move to a 1 s
+  request ceiling (full 68-ply drawn AI-vs-AI game on the final bytes:
+  p95 953 ms, max 955 ms); native bench 1.197M nps (the v1.1 plan's 2× NPS
+  target was not met — ≈1.4×).
+- **Full matches** (`node --test tests/arena/*.test.mjs`, 8/8 pass,
   independent JS referee): release (Red) beat the fixture by **den in 17
   plies**; release (Blue) beat it by **den in 20 plies**; release vs itself
-  was **won by Red by den in 269 plies** — slowest move 39 ms.
-- **Tests:** full release run (`tools/build_release.sh`) green, and
-  re-verified 2026-11-22 on the committed artifacts: Rust
-  engine/bridge/arena/fixture suites (incl. the 23 portable rule cases,
-  adjudication table and opening handshake), **47 JS tests**, **7 arena JS
-  tests**, rules-digest gate, theme-parity gate.
+  was **won by Red by den in 269 plies** — slowest move 30 ms.
+- **Tests:** full release run (`tools/build_release.sh`) green on
+  2026-11-23: Rust engine/bridge/arena/fixture suites (incl. the 23
+  portable rule cases, the 9-row adjudication table with the three
+  repetition rows, and opening handshake), **49 JS tests**, **8 arena JS
+  tests**, Python oracle suite (58 tests), arena clippy (warnings denied),
+  rules-digest gate, theme-parity gate.
 - **Single-file page:** headless **Chrome 158** and **Edge 158** (Windows,
-  2026-11-22) opened `release/index.html` via `file://`: menu metadata,
-  GitHub repository link and SHA-256 shown, Blob-worker engine used
-  (transport decision `worker`, no main-thread fallback), a real two-click
-  move (Rat g3-g4) played with a **Hard** AI reply inside 1 s of the
-  transport request (933 ms Chrome / 956 ms Edge, with the
-  `deadlineEpochMs` parameter verified), and **Download Arena .wasm
-  produced a byte-identical file** in both browsers. Firefox and Safari
-  were not available in this environment.
+  2026-11-23) opened `release/index.html` via `file://`: composed title,
+  model/code-agent/platform identity, GitHub repository link and SHA-256
+  shown, Blob-worker engine used (transport decision `worker`, no
+  main-thread fallback), a real two-click move (Rat g3-g4) played with a
+  **Hard** AI reply inside 1 s of the transport request (932 ms Chrome /
+  952 ms Edge, with the `deadlineEpochMs` parameter verified), and
+  **Download Arena .wasm produced a byte-identical file** under the new
+  identity-derived filename in both browsers. Firefox and Safari were not
+  available in this environment.
 - **Desktop shell:** `cargo check --manifest-path desktop/Cargo.toml` does
   **not** pass, for pre-existing reasons unrelated to v1.1: the committed
   `desktop/tauri.conf.json` carries an invalid `devUrl` (`"../ui/index.html"`
@@ -312,11 +327,11 @@ WebView2 ships with Windows 10/11).
   clean (one unused-import warning). The Tauri shell has evidently never
   been compiled; fixing it is tracked separately from this release.
 - **Current Arena conformance:** the updated Arena's own browser
-  conformance runner (real upload/admission path, Chrome 158, 2026-11-22)
-  **passes** on the rebuilt component — admission, render-choice stability,
+  conformance runner (real upload/admission path, Chrome 158, 2026-11-23)
+  **passes** on the 1.2.0 component — admission, render-choice stability,
   instance isolation, flip reproducibility, and full matches as Red, as
   Blue, and against itself.
-- **Live Arena upload:** not yet retried for 1.1.0. The 2026-11-21 attempt
+- **Live Arena upload:** not yet retried for 1.2.0. The 2026-11-21 attempt
   found `https://jungle-leaderboard.pages.dev/arena/upload/` is not yet a
   separate route on the public site (it returned the leaderboard homepage;
   the sitemap listed only `/`). Per the brief, the local admission suite +

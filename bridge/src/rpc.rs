@@ -302,6 +302,7 @@ fn status_pairs(session: &Session, st: &Status) -> Vec<(String, J)> {
             st.winner.map(side_str).unwrap_or(J::Null),
         ),
         ("draw".to_string(), J::Bool(st.draw)),
+        ("resultReason".to_string(), J::Str(st.result_reason.to_string())),
         ("plies".to_string(), J::Num(st.plies as i64)),
         ("since_capture".to_string(), J::Num(st.since_capture as i64)),
         (

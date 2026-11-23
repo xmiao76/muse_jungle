@@ -9,6 +9,7 @@
 
 pub mod adapter;
 pub mod font;
+pub mod identity;
 pub mod render;
 pub mod theme;
 
@@ -16,8 +17,9 @@ pub mod theme;
 mod guest {
     use crate::adapter::{
         choose_index, WireLevel, WireMove, WirePhase, WirePiece, WireSettings, WireSide,
-        WireSnapshot, CODE_AGENT, GAME_VERSION, GITHUB_URL, MODEL, RUNTIME, TITLE,
+        WireSnapshot,
     };
+    use crate::identity;
     use crate::render::draw_frame;
     use jungle_engine::movegen::Piece;
     use std::sync::Mutex;
@@ -118,13 +120,14 @@ mod guest {
     impl Guest for Component {
         fn info() -> Metadata {
             Metadata {
-                title: TITLE.to_string(),
-                game_version: GAME_VERSION.to_string(),
-                model: MODEL.to_string(),
-                code_agent: CODE_AGENT.to_string(),
-                github_url: GITHUB_URL.to_string(),
+                title: identity::title(),
+                game_version: identity::GAME_VERSION.to_string(),
+                model: identity::MODEL.to_string(),
+                code_agent: identity::CODE_AGENT.to_string(),
+                model_platform: identity::MODEL_PLATFORM.to_string(),
+                github_url: identity::GITHUB_URL.to_string(),
                 engine_version: jungle_engine::VERSION.to_string(),
-                runtime: RUNTIME.to_string(),
+                runtime: identity::RUNTIME.to_string(),
                 rules_id: jungle_engine::RULES_ID.to_string(),
                 rules_digest: jungle_engine::RULES_DIGEST.to_string(),
             }

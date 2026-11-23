@@ -1,4 +1,4 @@
-// Independent Jungle (desktop-jungle-v1) referee, written from
+// Independent Jungle (desktop-jungle-v2) referee, written from
 // jungle_prompt.md alone. Shared by the browser conformance host
 // (conformance/host.js), tools/check_admission.mjs and tests/arena/*.
 // Snapshots are immutable plain objects matching the WIT record. Board:
@@ -50,7 +50,7 @@ export function effectiveRank(sq, piece) {
   return owner !== null && owner !== piece.owner ? 0 : RANK[piece.kind];
 }
 
-/** Capture legality from src to dst (both occupied), canonical v1 order. */
+/** Capture legality from src to dst (both occupied), canonical order. */
 export function canCapture(board, src, dst) {
   const att = board[src];
   const def = board[dst];
@@ -145,6 +145,37 @@ export function sparseSnapshot(spec, { toPlay = "red", noCapturePlies = 0 } = {}
 
 const countPieces = (board, side) => board.filter((p) => p && p.owner === side).length;
 
+export const REPETITION_LIMIT = 3;
+
+const samePiece = (a, b) =>
+  (a ?? null) === (b ?? null) || (!!a && !!b && a.owner === b.owner && a.kind === b.kind);
+const sameBoard = (a, b) => a.every((piece, square) => samePiece(piece, b[square]));
+
+/** Undo one non-capturing move: the piece on `dst` goes back to `src`. */
+function undoQuiet(board, { src, dst }) {
+  return board.map((piece, square) =>
+    square === src ? (board[dst] ?? null) : square === dst ? null : piece);
+}
+
+/**
+ * How many times the current position has occurred, this occurrence
+ * included. No extra state is needed: only positions since the last
+ * capture can repeat, and stepping those quiet moves back from the
+ * current board recreates each earlier position exactly (the starting
+ * board of a synthetic position counts as its first occurrence).
+ */
+export function positionOccurrences(board, history, noCapturePlies) {
+  const reversible = Math.min(noCapturePlies, history.length);
+  let earlier = board;
+  let count = 1;
+  for (let back = 1; back <= reversible; back++) {
+    earlier = undoQuiet(earlier, history[history.length - back]);
+    // Only an even number of plies back has the same side to move.
+    if (back % 2 === 0 && sameBoard(earlier, board)) count += 1;
+  }
+  return count;
+}
+
 /** Validate and commit a legal move, returning a new snapshot. Throws on illegal moves. */
 export function commit(snapshot, move) {
   if (snapshot.status !== "playing") throw new Error("commit on terminal snapshot");
@@ -159,6 +190,7 @@ export function commit(snapshot, move) {
   board[move.dst] = board[move.src];
   board[move.src] = null;
   const quiet = captured ? 0 : snapshot.noCapturePlies + 1;
+  const history = [...snapshot.history, { src: move.src, dst: move.dst }];
   let status = "playing";
   let winner = null;
   let reason = "";
@@ -168,6 +200,8 @@ export function commit(snapshot, move) {
     status = "won"; winner = mover; reason = "elimination";
   } else if (legalMoves(board, foe).length === 0) {
     status = "won"; winner = mover; reason = "immobilization";
+  } else if (positionOccurrences(board, history, quiet) >= REPETITION_LIMIT) {
+    status = "drawn"; reason = "repetition";
   } else if (quiet >= NO_CAPTURE_PLIES) {
     status = "drawn"; reason = "no-capture";
   }
@@ -176,7 +210,7 @@ export function commit(snapshot, move) {
     board,
     firstSide: snapshot.firstSide,
     toPlay: foe,
-    history: [...snapshot.history, { src: move.src, dst: move.dst }],
+    history,
     noCapturePlies: quiet,
     status,
     winner,

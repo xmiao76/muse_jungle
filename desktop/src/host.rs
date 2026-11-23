@@ -74,6 +74,7 @@ pub struct StatusView {
     pub terminal: bool,
     pub winner: Option<String>,
     pub draw: bool,
+    pub result_reason: String,
     pub plies: u32,
     pub since_capture: u32,
     pub captured: Vec<(String, String)>,
@@ -86,6 +87,7 @@ impl From<jungle_bridge::Status> for StatusView {
             terminal: s.terminal,
             winner: s.winner.map(side_name),
             draw: s.draw,
+            result_reason: s.result_reason.to_string(),
             plies: s.plies,
             since_capture: s.since_capture,
             captured: s

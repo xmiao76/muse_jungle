@@ -83,31 +83,62 @@ fn den_entry_wins() {
 
 #[test]
 fn hundred_quiet_plies_draw() {
-    // Both lions shuffle on empty wings: no captures, no terminal.
-    let mut g = Game::new();
-    g.state.board = Board { sq: [None; 63] };
-    g.state.board.set(
-        0,
-        0,
-        Some((Side::Top, jungle_engine::movegen::Piece::Lion)),
-    );
-    g.state.board.set(
-        8,
-        6,
-        Some((Side::Bottom, jungle_engine::movegen::Piece::Lion)),
-    );
-    for _ in 0..(DRAW_PLIES / 4) {
-        apply_uci(&mut g, 0, 0, 0, 1);
-        apply_uci(&mut g, 8, 6, 8, 5);
-        apply_uci(&mut g, 0, 1, 0, 0);
-        apply_uci(&mut g, 8, 5, 8, 6);
-    }
+    // One quiet move at 99 spent plies reaches the no-capture horizon
+    // (a longer shuffle would draw by repetition first under v2).
+    use jungle_engine::movegen::{Piece, State};
+    let mut board = Board { sq: [None; 63] };
+    board.set(6, 0, Some((Side::Bottom, Piece::Cat)));
+    board.set(0, 6, Some((Side::Top, Piece::Dog)));
+    let mut g = Game::from_state(State::from_board(board, Side::Bottom), DRAW_PLIES - 1);
+    apply_uci(&mut g, 6, 0, 6, 1);
     assert_eq!(g.since_capture, DRAW_PLIES);
-    assert!(g.is_draw());
+    assert_eq!(
+        g.outcome(),
+        jungle_engine::game::Outcome::Drawn("no-capture")
+    );
     assert!(g.is_terminal());
     assert_eq!(g.winner(), None);
     g.undo();
     assert!(!g.is_draw());
+}
+
+#[test]
+fn third_repetition_draws_and_undo_restores() {
+    use jungle_engine::game::Outcome;
+    use jungle_engine::movegen::{Piece, State};
+    let mut board = Board { sq: [None; 63] };
+    board.set(6, 0, Some((Side::Bottom, Piece::Cat))); // red cat @42
+    board.set(0, 6, Some((Side::Top, Piece::Dog))); // blue dog @6
+    // The brief's repetition sequence: four plies recreate the starting
+    // position; the eighth creates it for the third time.
+    let seq = [
+        (6, 0, 6, 1),
+        (0, 6, 0, 5),
+        (6, 1, 6, 0),
+        (0, 5, 0, 6),
+        (6, 0, 6, 1),
+        (0, 6, 0, 5),
+        (6, 1, 6, 0),
+        (0, 5, 0, 6),
+    ];
+    let mut g = Game::from_state(State::from_board(board.clone(), Side::Bottom), 0);
+    for &(a, b, c, d) in &seq[..7] {
+        apply_uci(&mut g, a, b, c, d);
+    }
+    assert_eq!(g.outcome(), Outcome::Playing, "no third occurrence yet");
+    apply_uci(&mut g, 0, 5, 0, 6);
+    assert_eq!(g.outcome(), Outcome::Drawn("repetition"));
+    assert_eq!(g.state.side, Side::Bottom, "to-play flips even when terminal");
+    g.undo();
+    assert_eq!(g.outcome(), Outcome::Playing);
+
+    // Repetition is checked before the no-capture limit.
+    let mut g = Game::from_state(State::from_board(board, Side::Bottom), 92);
+    for &(a, b, c, d) in &seq {
+        apply_uci(&mut g, a, b, c, d);
+    }
+    assert_eq!(g.since_capture, DRAW_PLIES);
+    assert_eq!(g.outcome(), Outcome::Drawn("repetition"));
 }
 
 #[test]

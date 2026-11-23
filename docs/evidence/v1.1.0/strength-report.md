@@ -10,10 +10,12 @@
   followed at the owner's direction, each proven to play identically to its
   predecessor over 260 paired games (200 pairs @20k and 60 @100k, every pair
   split 1–1): a combined-attribution metadata rebuild
-  (`135c09c7…`, 83,509 bytes; `STRENGTH.md` rows 21/21b), then the current
-  shipped component adding the required WIT `github-url` field
+  (`135c09c7…`, 83,509 bytes; `STRENGTH.md` rows 21/21b), then a rebuild
+  adding the required WIT `github-url` field
   (`b3df0798…`, 83,530 bytes; rows 22/22b). Admission, all test suites, and
-  the browser smoke were re-run on each rebuilt artifact.
+  the browser smoke were re-run on each rebuilt artifact. The subsequent
+  1.2.0 rules-v2 release is measured separately in
+  [`../v1.2.0/strength-report.md`](../v1.2.0/strength-report.md).
 - **Baseline opponent:** frozen v1.0.0, commit `22d69d8`, tag `v1.0.0`,
   component SHA-256
   `df6805aee70d3c6028ec82589ad1827307c01b1bed9accbea53b627a23af1b94`

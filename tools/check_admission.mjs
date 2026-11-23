@@ -141,16 +141,18 @@ function assertFrame(f, label) {
 const col1 = frameCollector();
 const inst = load.instantiate(col1.onPresent);
 const info = inst.info();
-check("6 rules-id exact", info.rulesId === "desktop-jungle-v1", JSON.stringify(info.rulesId));
+check("6 rules-id exact", info.rulesId === "desktop-jungle-v2", JSON.stringify(info.rulesId));
 check("6 rules-digest exact",
-  info.rulesDigest === "a0936f1eee833dd11107ed581dc7c5c2f72f0612d9fc7055c93a1d2fbb0c3d63");
+  info.rulesDigest === "a457bbc009e975a9eafe5ff1f8fa40ca2548f2a689b121c8c4ed99dd0f3fdc57");
+check("6 model-platform field present (string, may be empty)",
+  typeof info.modelPlatform === "string", JSON.stringify(info.modelPlatform));
 // Required shape mirrors the Arena loader: the game's public GitHub repo.
 check("6 github-url is a GitHub repository URL",
   typeof info.githubUrl === "string" &&
   /^https:\/\/github\.com\/[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?\/[A-Za-z0-9._-]+\/?$/.test(info.githubUrl),
   JSON.stringify(info.githubUrl));
 for (const [k, v] of Object.entries(info)) {
-  if (k !== "engineVersion") check(`6 metadata ${k} non-empty`, typeof v === "string" && v.length > 0);
+  if (k !== "engineVersion" && k !== "modelPlatform") check(`6 metadata ${k} non-empty`, typeof v === "string" && v.length > 0);
   check(`6 metadata ${k} <= 160 chars, no controls`,
     typeof v === "string" && v.length <= 160 && !/[\u0000-\u001f\u007f]/.test(v));
 }

@@ -68,6 +68,28 @@ test("adjudication table", () => {
   }
 });
 
+test("repetition adjudication rows", () => {
+  const seq = [[42, 43], [6, 5], [43, 42], [5, 6], [42, 43], [6, 5], [43, 42], [5, 6]];
+  const play = (plies, quietBefore) => {
+    let snap = sparseSnapshot({ 42: "red:cat", 6: "blue:dog" }, { noCapturePlies: quietBefore });
+    for (const [src, dst] of seq.slice(0, plies)) snap = commit(snap, { src, dst });
+    return snap;
+  };
+  const seven = play(7, 0);
+  assert.equal(seven.status, "playing");
+  assert.equal(seven.noCapturePlies, 7);
+  const eight = play(8, 0);
+  assert.equal(eight.status, "drawn");
+  assert.equal(eight.winner, null);
+  assert.equal(eight.reason, "repetition");
+  assert.equal(eight.rev, 8);
+  assert.equal(eight.toPlay, "red");
+  assert.equal(eight.noCapturePlies, 8);
+  const precedence = play(8, 92);
+  assert.equal(precedence.reason, "repetition", "repetition precedes no-capture");
+  assert.equal(precedence.noCapturePlies, 100);
+});
+
 test("opening handshake", () => {
   const g = createGame("red");
   const red = legalMoves(g.board, "red");

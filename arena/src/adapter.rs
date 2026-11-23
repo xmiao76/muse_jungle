@@ -6,12 +6,8 @@
 use jungle_engine::movegen::{apply, gen_moves_sorted, initial_board, Board, Piece, Side, State};
 use jungle_engine::search::{find_best_move_bounded_with_context, Difficulty, SearchContext};
 
-pub const TITLE: &str = "Muse Jungle";
-pub const GAME_VERSION: &str = env!("CARGO_PKG_VERSION");
-pub const MODEL: &str = "Claude Opus 5.5 + meta-muse-wonder-full-1.0-contributor";
-pub const CODE_AGENT: &str = "Claude Code + DeepSeek Harness";
-pub const GITHUB_URL: &str = "https://github.com/xmiao76/muse_jungle";
-pub const RUNTIME: &str = "Rust (wasm32-unknown-unknown) + wit-bindgen";
+// Identity constants live in crate::identity, the one module every
+// surface (info(), menu, release filename, README) reads from.
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum WireSide {
@@ -119,27 +115,70 @@ pub fn snapshot_to_state(snapshot: &WireSnapshot) -> State {
     State::from_board(board, snapshot.to_play.to_engine())
 }
 
+/// Derive earlier position hashes by stepping the trailing quiet moves
+/// back from the supplied board. Only positions since the last capture can
+/// repeat, and each of those moves only relocated one piece, so this
+/// recreates them exactly even for a synthetic starting board. Returns
+/// None on any inconsistency; search then falls back to the current hash.
+fn derive_quiet_tail_hashes(snapshot: &WireSnapshot, state: &State) -> Option<Vec<u64>> {
+    if snapshot.history.len() > 4096 {
+        return None;
+    }
+    let reversible = (snapshot.no_capture_plies as usize).min(snapshot.history.len());
+    let mut board = state.board.clone();
+    let mut side = state.side;
+    let mut hashes = vec![state.hash];
+    for wire in snapshot.history.iter().rev().take(reversible) {
+        if wire.src >= 63 || wire.dst >= 63 {
+            return None;
+        }
+        let (src, dst) = (wire.src as usize, wire.dst as usize);
+        let piece = board.sq[dst]?;
+        let mover = side.opposite();
+        if board.sq[src].is_some() || piece.0 != mover {
+            return None;
+        }
+        board.sq[src] = Some(piece);
+        board.sq[dst] = None;
+        side = mover;
+        let earlier = State::from_board(board.clone(), side);
+        // The reversed move must have been legal from the earlier board.
+        if !gen_moves_sorted(&earlier)
+            .iter()
+            .any(|m| m.src_dst() == (wire.src, wire.dst))
+        {
+            return None;
+        }
+        hashes.push(earlier.hash);
+    }
+    hashes.reverse();
+    Some(hashes)
+}
+
 /// Derive prior position hashes only when the snapshot history exactly
 /// replays from the canonical opening to the supplied board/side/quiet
-/// counter. Any mismatch or oversized history safely yields just the
-/// current hash; search still gets the authoritative quiet counter.
+/// counter. Any mismatch falls back to the quiet-tail derivation above,
+/// then to just the current hash; search still gets the authoritative
+/// quiet counter either way.
 pub fn derive_prior_hashes(snapshot: &WireSnapshot, state: &State) -> Vec<u64> {
-    let fallback = vec![state.hash];
+    let fallback = || {
+        derive_quiet_tail_hashes(snapshot, state).unwrap_or_else(|| vec![state.hash])
+    };
     if snapshot.history.len() != snapshot.rev as usize || snapshot.history.len() > 4096 {
-        return fallback;
+        return fallback();
     }
     let mut replay = State::from_board(initial_board(), snapshot.first_side.to_engine());
     let mut hashes = vec![replay.hash];
     let mut quiet = 0u32;
     for wire in &snapshot.history {
         if wire.src >= 63 || wire.dst >= 63 {
-            return fallback;
+            return fallback();
         }
         let Some(mv) = gen_moves_sorted(&replay)
             .into_iter()
             .find(|m| m.src_dst() == (wire.src, wire.dst))
         else {
-            return fallback;
+            return fallback();
         };
         let captured = apply(&mut replay, mv);
         quiet = if captured.is_some() { 0 } else { quiet + 1 };
@@ -149,7 +188,7 @@ pub fn derive_prior_hashes(snapshot: &WireSnapshot, state: &State) -> Vec<u64> {
         || replay.side != state.side
         || quiet != snapshot.no_capture_plies
     {
-        return fallback;
+        return fallback();
     }
     hashes
 }

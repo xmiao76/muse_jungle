@@ -65,7 +65,7 @@ function runMatch(redLoad, blueLoad, label) {
   }
   assert.ok(["won", "drawn"].includes(snap.status), `${label}: referee result, got ${snap.status}`);
   assert.ok(
-    ["den", "elimination", "immobilization", "no-capture"].includes(snap.reason),
+    ["den", "elimination", "immobilization", "repetition", "no-capture"].includes(snap.reason),
     `${label}: reason ${snap.reason}`,
   );
   assert.equal(red.frames(), snap.rev + 1, `${label}: red rendered every revision`);

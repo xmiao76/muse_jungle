@@ -26,7 +26,7 @@ pub const VERSION: &str = match option_env!("CARGO_PKG_VERSION") {
     Some(v) => v,
     None => "0.1.0",
 };
-/// Canonical rules profile identity (`desktop-jungle-v1`).
-pub const RULES_ID: &str = "desktop-jungle-v1";
-/// SHA-256 of `rules/desktop-jungle-v1.json` (gated by tools/check_rules_digest.py).
-pub const RULES_DIGEST: &str = "a0936f1eee833dd11107ed581dc7c5c2f72f0612d9fc7055c93a1d2fbb0c3d63";
+/// Canonical rules profile identity (`desktop-jungle-v2`).
+pub const RULES_ID: &str = "desktop-jungle-v2";
+/// SHA-256 of `rules/desktop-jungle-v2.json` (gated by tools/check_rules_digest.py).
+pub const RULES_DIGEST: &str = "a457bbc009e975a9eafe5ff1f8fa40ca2548f2a689b121c8c4ed99dd0f3fdc57";

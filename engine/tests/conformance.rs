@@ -1,4 +1,4 @@
-//! Portable conformance cases from jungle_prompt.md (desktop-jungle-v1):
+//! Portable conformance cases from jungle_prompt.md (desktop-jungle-v2):
 //! 23 legality cases, the 6-row adjudication table, and the opening
 //! handshake. Red = Side::Bottom, Blue = Side::Top, square = row*7+col.
 
@@ -262,9 +262,7 @@ fn adjudication_table() {
         ),
     ];
     for (pos, mv, before, after, expected) in rows {
-        let mut g = Game::new();
-        g.state = sparse(pos);
-        g.since_capture = *before;
+        let mut g = Game::from_state(sparse(pos), *before);
         let m = find_move(&g.state, mv.0, mv.1);
         g.apply(m);
         assert_eq!(g.since_capture, *after, "quiet counter for {mv:?}");
@@ -274,6 +272,40 @@ fn adjudication_table() {
         assert_eq!(g.state.side, Side::Top);
         assert_eq!(g.plies, 1);
         assert_eq!(g.history_moves().len(), 1);
+    }
+}
+
+#[test]
+fn repetition_adjudication_rows() {
+    // The brief's multi-ply rows: Red cat 42<->43 against Blue dog 6<->5.
+    let seq: [(u8, u8); 8] = [
+        (42, 43),
+        (6, 5),
+        (43, 42),
+        (5, 6),
+        (42, 43),
+        (6, 5),
+        (43, 42),
+        (5, 6),
+    ];
+    let pos = &[(42, "red:cat"), (6, "blue:dog")];
+    for (quiet_before, quiet_after, plies, expected) in [
+        (0, 7, 7, Outcome::Playing),
+        (0, 8, 8, Outcome::Drawn("repetition")),
+        (92, 100, 8, Outcome::Drawn("repetition")),
+    ] {
+        let mut g = Game::from_state(sparse(pos), quiet_before);
+        for &(src, dst) in &seq[..plies] {
+            let m = find_move(&g.state, src, dst);
+            g.apply(m);
+        }
+        assert_eq!(g.since_capture, quiet_after);
+        assert_eq!(g.outcome(), expected);
+        assert_eq!(g.plies as usize, plies);
+        assert_eq!(g.history_moves().len(), plies);
+        if plies == 8 {
+            assert_eq!(g.state.side, Side::Bottom, "Red to move in the drawn snapshot");
+        }
     }
 }
 

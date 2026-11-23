@@ -2,7 +2,7 @@
 // conformance/referee.js. Every opening is played twice with colours
 // swapped; pair score is the statistical unit. Example:
 //   node tools/arena/ab-match.mjs --base target/baselines/jungle-muse-1.0.0.wasm \
-//     --chal release/jungle-muse-1.1.0.wasm --pairs 200 --budget 5000
+//     --chal release/jungle-muse-wonder-full-1-0-contributor-deepseek-harness-official-1.2.0.wasm --pairs 200 --budget 5000
 // Shard with --start-pair/--pairs and merge pairScores from --json outputs.
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";

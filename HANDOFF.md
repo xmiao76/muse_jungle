@@ -24,6 +24,18 @@
 > 22/22b), passes the 55-check admission and the current Arena's browser
 > conformance runner, and Hard measured p95 952 ms / max 955 ms over a full
 > 188-ply AI-vs-AI game. See the strength-report addendum.
+>
+> **Rules-v2 update (2026-11-23, uncommitted):** identity is now one module
+> (`arena/src/identity.rs`: muse-wonder-full-1.0-contributor · DeepSeek
+> Harness · official, composed title, slugified filename), WIT gained
+> `model-platform`, and `desktop-jungle-v2` adds the threefold-repetition
+> draw across Rust/JS/Python plus count-aware search. Game version 1.2.0 /
+> engine 0.3.0; shipped wasm `9abcbd5e…` (90,213 bytes) under the
+> identity-derived filename. It measures statistically identical to
+> `b3df0798` under the v2 referee (−2.6 Elo @20k, −4.3 @500k) after
+> restoring the second-occurrence drawish search heuristic; see
+> `docs/evidence/v1.2.0/strength-report.md`. No commit/tag/push/upload was
+> made for this update.
 
 Snapshot: 2026-11-21 23:45 PST. Repo `C:\GitHub\muse_jungle`, branch `main`,
 everything below is **uncommitted** on top of `22d69d8` (tag `v1.0.0`).

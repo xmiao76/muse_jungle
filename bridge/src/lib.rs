@@ -75,6 +75,8 @@ pub struct Status {
     pub terminal: bool,
     pub winner: Option<Side>,
     pub draw: bool,
+    /// Canonical terminal reason (`den`, `repetition`, ...), "" if playing.
+    pub result_reason: &'static str,
     pub plies: u32,
     pub since_capture: u32,
     /// (owner side, piece) captured so far, in order.
@@ -238,6 +240,7 @@ impl Session {
             terminal: self.game.is_terminal(),
             winner: self.game.winner(),
             draw: self.game.is_draw(),
+            result_reason: self.game.outcome().reason(),
             plies: self.game.plies,
             since_capture: self.game.since_capture,
             captured: self.captured.clone(),

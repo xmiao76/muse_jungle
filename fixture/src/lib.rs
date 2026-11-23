@@ -146,11 +146,12 @@ mod guest {
                 game_version: "1.0.0".to_string(),
                 model: "meta-muse-wonder-full-1.0-contributor".to_string(),
                 code_agent: "Claude Code".to_string(),
+                model_platform: "official".to_string(),
                 github_url: "https://github.com/xmiao76/muse_jungle".to_string(),
                 engine_version: String::new(),
                 runtime: "Rust (wasm32-unknown-unknown) + wit-bindgen (fixture)".to_string(),
-                rules_id: "desktop-jungle-v1".to_string(),
-                rules_digest: "a0936f1eee833dd11107ed581dc7c5c2f72f0612d9fc7055c93a1d2fbb0c3d63"
+                rules_id: "desktop-jungle-v2".to_string(),
+                rules_digest: "a457bbc009e975a9eafe5ff1f8fa40ca2548f2a689b121c8c4ed99dd0f3fdc57"
                     .to_string(),
             }
         }

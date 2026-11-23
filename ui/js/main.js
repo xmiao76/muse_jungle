@@ -29,7 +29,8 @@ const HELP_HTML = `
 <h2>How to play Jungle</h2>
 <p><b>Goal.</b> Win by moving any piece into the enemy den (the gold square),
 or by capturing every enemy piece. If you have no legal move on your turn, you
-lose. ${"100"} plies without a capture is a draw.</p>
+lose. ${"100"} plies without a capture is a draw, and so is the same
+position (all pieces and the side to move) occurring for the third time.</p>
 <p><b>Moving.</b> Click one of your pieces, then click a highlighted square.
 Pale cream dots are quiet moves; red rings are captures. Right-click (or click the
 piece again) cancels. Red always moves first.</p>
@@ -96,6 +97,7 @@ export function createApp(deps) {
     terminal: false,
     winner: null,
     draw: false,
+    resultReason: "",
     history: [], // wire strings (stable, testable)
     historyLabels: [], // human-readable, parallel to history
     captured: [],
@@ -238,7 +240,11 @@ export function createApp(deps) {
 
   /** Canonical result reason, inferred from the final board (den first). */
   function endReason() {
-    if (S.draw) return "100 plies passed without a capture.";
+    if (S.draw) {
+      return S.resultReason === "repetition"
+        ? "The same position occurred for the third time."
+        : "100 plies passed without a capture.";
+    }
     const winner = S.winner;
     const loser = winner === "TOP" ? "BOTTOM" : "TOP";
     const board = S.board || [];
@@ -282,6 +288,7 @@ export function createApp(deps) {
     S.terminal = !!res.terminal;
     S.winner = res.winner || null;
     S.draw = !!res.draw;
+    S.resultReason = res.resultReason || "";
     S.board = parseSnapshot(res.board) || S.board;
     S.captured = res.captured || S.captured;
     if (res.move) {
@@ -376,6 +383,7 @@ export function createApp(deps) {
     S.terminal = !!st.terminal;
     S.winner = st.winner || null;
     S.draw = !!st.draw;
+    S.resultReason = st.resultReason || "";
     S.captured = st.captured || [];
     S.board = nextBoard;
     S.history = [];
@@ -477,6 +485,7 @@ export function createApp(deps) {
     S.terminal = false;
     S.winner = null;
     S.draw = false;
+    S.resultReason = "";
     S.history = [];
     S.historyLabels = [];
     S.captured = [];
@@ -764,8 +773,9 @@ export function createApp(deps) {
         const m = ai.info;
         el("menu-info").textContent =
           `${m.title} ${m.gameVersion}\n` +
-          `Model ${m.model} · Code agent ${m.codeAgent}\n` +
-          `Engine ${m.engineVersion} · Runtime ${m.runtime}\n` +
+          `Model ${m.model} · Code agent ${m.codeAgent}` +
+          (m.modelPlatform ? ` · Platform ${m.modelPlatform}` : "") +
+          `\nEngine ${m.engineVersion} · Runtime ${m.runtime}\n` +
           `Rules ${m.rulesId} · digest ${String(m.rulesDigest).slice(0, 16)}…`;
         paintArena();
       } else {

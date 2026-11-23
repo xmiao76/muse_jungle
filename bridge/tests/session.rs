@@ -86,6 +86,36 @@ fn ai_move_before_deadline_applies_one_legal_ply() {
     expired.set_difficulty(Difficulty::Hard);
     assert!(expired.ai_move_before_deadline(1).is_some());
     assert_eq!(expired.status().plies, 1);
+    assert_eq!(expired.status().result_reason, "");
+}
+
+#[test]
+fn status_reports_repetition_reason() {
+    use jungle_engine::game::Game;
+    use jungle_engine::movegen::{Board, Piece, State};
+    let mut board = Board { sq: [None; 63] };
+    board.set(6, 0, Some((Side::Bottom, Piece::Cat)));
+    board.set(0, 6, Some((Side::Top, Piece::Dog)));
+    let mut s = Session::from_game(
+        Game::from_state(State::from_board(board, Side::Bottom), 0),
+        Difficulty::Medium,
+    );
+    // Human-move both sides through the brief's eight-ply shuffle.
+    for (fr, fc, tr, tc) in [
+        (6, 0, 6, 1),
+        (0, 6, 0, 5),
+        (6, 1, 6, 0),
+        (0, 5, 0, 6),
+        (6, 0, 6, 1),
+        (0, 6, 0, 5),
+        (6, 1, 6, 0),
+        (0, 5, 0, 6),
+    ] {
+        s.human_move(fr, fc, tr, tc).expect("shuffle move");
+    }
+    let st = s.status();
+    assert!(st.terminal && st.draw);
+    assert_eq!(st.result_reason, "repetition");
 }
 
 #[test]

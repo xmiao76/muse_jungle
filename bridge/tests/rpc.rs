@@ -48,6 +48,7 @@ fn full_session_script() {
 
     let r = call(&mut s, &req("status", "{}"));
     assert!(r.contains(r#""plies":2"#), "{r}");
+    assert!(r.contains(r#""resultReason":"""#), "{r}");
 
     let r = call(&mut s, &req("snapshot", "{}"));
     assert!(r.contains(r#""board":""#), "{r}");

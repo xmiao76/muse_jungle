@@ -1,6 +1,6 @@
 [package]
 name = "jungle-arena"
-version = "1.1.0"
+version = "1.2.0"
 edition = "2021"
 description = "Jungle (Dou Shou Qi) Arena entrant: WebAssembly Component Model build of the jungle-engine game (world jungle:arena/competitor@1.0.0)."
 

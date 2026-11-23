@@ -84,8 +84,9 @@ fn can_enter_enemy_den(board: &crate::movegen::Board, side: Side) -> bool {
 /// Game-history context that cannot be derived from a bare board:
 /// plies since the last capture and hashes of positions already reached
 /// (including the search root as the last entry when supplied by Game or a
-/// validated Arena replay). Search treats a repeated position as drawish
-/// as a heuristic; only the 100-quiet-ply horizon is a rules terminal.
+/// validated Arena replay). Under desktop-jungle-v2 a position occurring
+/// for the third time is a rules terminal; search counts actual
+/// occurrences separately from repeats inside its own search line.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct SearchContext<'a> {
     pub since_capture: u32,
@@ -106,10 +107,27 @@ impl<'a> SearchContext<'a> {
     }
 }
 
+/// Repetition class of the node being entered, based on occurrences
+/// strictly before it (actual game history + hypothetical search line).
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum Occurrence {
+    /// Not seen before.
+    First,
+    /// Seen once in the actual game only: this node is the second
+    /// occurrence, so play continues but one more repeat draws.
+    SecondActual,
+    /// Seen in the hypothetical search line: a cycle cutoff (drawish),
+    /// as before v2, distinct from an exact third occurrence.
+    Cycle,
+    /// Seen at least twice before: this node is the third occurrence and
+    /// the game is drawn by repetition.
+    Third,
+}
+
 pub struct Ctx {
     pub deadline_ms: Option<u64>,
     pub nodes: u64,
-    prior_hashes: Vec<u64>,
+    prior_counts: crate::hash::FxHashMap<u64, u8>,
     path_hashes: Vec<u64>,
     /// Side to move at the search root: draws are scored with contempt
     /// relative to it (see `draw_score`).
@@ -147,8 +165,18 @@ impl Ctx {
         }
     }
 
-    fn is_repeated(&self, hash: u64) -> bool {
-        self.prior_hashes.contains(&hash) || self.path_hashes.contains(&hash)
+    fn occurrence(&self, hash: u64) -> Occurrence {
+        let actual = self.prior_counts.get(&hash).copied().unwrap_or(0) as usize;
+        let in_line = self.path_hashes.iter().filter(|&&h| h == hash).count();
+        if actual + in_line >= 2 {
+            Occurrence::Third
+        } else if in_line > 0 {
+            Occurrence::Cycle
+        } else if actual == 1 {
+            Occurrence::SecondActual
+        } else {
+            Occurrence::First
+        }
     }
 
     #[inline]
@@ -203,7 +231,26 @@ fn from_tt_value(value: i32, ply: u32) -> i32 {
     }
 }
 
-fn quiescence(
+#[allow(clippy::too_many_arguments)]
+fn quiescence_child(
+    state: &mut State,
+    alpha: i32,
+    beta: i32,
+    history: &mut HistoryTable,
+    ctx: &mut Ctx,
+    depth: u32,
+    quiet: u32,
+    ply: u32,
+) -> Result<i32, ()> {
+    let occurrence = ctx.occurrence(state.hash);
+    ctx.path_hashes.push(state.hash);
+    let result = quiescence_inner(state, alpha, beta, history, ctx, depth, quiet, ply, occurrence);
+    ctx.path_hashes.pop();
+    result
+}
+
+#[allow(clippy::too_many_arguments)]
+fn quiescence_inner(
     state: &mut State,
     mut alpha: i32,
     beta: i32,
@@ -212,6 +259,7 @@ fn quiescence(
     depth: u32,
     quiet: u32,
     ply: u32,
+    occurrence: Occurrence,
 ) -> Result<i32, ()> {
     ctx.enter_node()?;
     if ctx.nodes % 3072 == 0 {
@@ -233,11 +281,19 @@ fn quiescence(
         // negamax and the canonical adjudication order.
         return Ok(-WIN + ply as i32);
     }
+    // An exact third occurrence drew the game before this side could move;
+    // it outranks the quiet-ply draw and any den entry from here.
+    if occurrence == Occurrence::Third {
+        return Ok(ctx.draw_score(state.side));
+    }
     if quiet >= crate::game::DRAW_PLIES {
         return Ok(ctx.draw_score(state.side));
     }
     if can_enter_enemy_den(&state.board, state.side) {
         return Ok(WIN - (ply as i32 + 1));
+    }
+    if occurrence == Occurrence::Cycle {
+        return Ok(ctx.draw_score(state.side));
     }
     let stand_pat = evaluate_with_self_mobility(&state.board, state.side, moves.len());
     // Standing pat assumes a quiet move exists that keeps the evaluation;
@@ -278,7 +334,7 @@ fn quiescence(
         ctx.check()?;
         let cap = apply(state, mv);
         let next_quiet = if cap.is_some() { 0 } else { quiet + 1 };
-        let score = match quiescence(state, -beta, -alpha, history, ctx, depth + 1, next_quiet, ply + 1) {
+        let score = match quiescence_child(state, -beta, -alpha, history, ctx, depth + 1, next_quiet, ply + 1) {
             Ok(v) => -v,
             Err(e) => {
                 undo(state, mv, cap);
@@ -312,7 +368,7 @@ fn negamax(
     ply: u32,
     quiet: u32,
 ) -> Result<i32, ()> {
-    let repeated = ctx.is_repeated(state.hash);
+    let occurrence = ctx.occurrence(state.hash);
     ctx.path_hashes.push(state.hash);
     let result = negamax_inner(
         state,
@@ -325,7 +381,7 @@ fn negamax(
         ctx,
         ply,
         quiet,
-        repeated,
+        occurrence,
     );
     ctx.path_hashes.pop();
     result
@@ -343,7 +399,7 @@ fn negamax_inner(
     ctx: &mut Ctx,
     ply: u32,
     quiet: u32,
-    repeated: bool,
+    occurrence: Occurrence,
 ) -> Result<i32, ()> {
     ctx.enter_node()?;
     if ctx.nodes % 2048 == 0 {
@@ -356,24 +412,46 @@ fn negamax_inner(
             -WIN + ply as i32
         });
     }
-    if quiet < crate::game::DRAW_PLIES && can_enter_enemy_den(&state.board, state.side) {
-        // Exact: the den entry wins next ply, ahead of any repetition.
-        return Ok(WIN - (ply as i32 + 1));
-    }
-    if repeated || quiet >= crate::game::DRAW_PLIES {
-        // Immobilization/elimination outrank the quiet-ply draw. Repetition
-        // itself is only a drawish search heuristic, not a game result.
+    // Canonical v2 order after a den already reached: elimination and
+    // immobilization (both surface as no legal move here) outrank draws.
+    // A *second* actual occurrence is also scored drawish here — the
+    // pre-v2 anti-loop heuristic, kept deliberately: it steers a side
+    // that is ahead away from allowing a third occurrence and a side
+    // that is behind toward a shuffle that can become one. The referee
+    // terminal itself remains exact-third only (measured: restoring
+    // this heuristic was +13.5 Elo at 20k and +34.9 at 500k over
+    // searching second occurrences normally; STRENGTH.md).
+    if occurrence == Occurrence::Third
+        || occurrence == Occurrence::Cycle
+        || occurrence == Occurrence::SecondActual
+        || quiet >= crate::game::DRAW_PLIES
+    {
         if gen_moves(state).is_empty() {
             return Ok(-WIN + ply as i32);
         }
+        if occurrence == Occurrence::Third || quiet >= crate::game::DRAW_PLIES {
+            return Ok(ctx.draw_score(state.side));
+        }
+        // A cycle/second occurrence cutoff: keep the exact den-entry win
+        // ahead of the drawish repetition score below.
+        if can_enter_enemy_den(&state.board, state.side) {
+            return Ok(WIN - (ply as i32 + 1));
+        }
         return Ok(ctx.draw_score(state.side));
     }
-    if depth == 0 {
-        return quiescence(state, alpha, beta, history, ctx, 0, quiet, ply);
+    if quiet < crate::game::DRAW_PLIES && can_enter_enemy_den(&state.board, state.side) {
+        // Exact: the den entry wins next ply.
+        return Ok(WIN - (ply as i32 + 1));
     }
+    if depth == 0 {
+        return quiescence_inner(state, alpha, beta, history, ctx, 0, quiet, ply, occurrence);
+    }
+    // A second actual occurrence is one repeat from a draw, so its value
+    // depends on game history the TT key does not encode: bypass the TT.
+    let use_tt = occurrence != Occurrence::SecondActual;
     let h = state.hash;
     let mut beta = beta;
-    let tt_entry = tt.probe(h);
+    let tt_entry = if use_tt { tt.probe(h) } else { None };
     if let Some(e) = tt_entry {
         if e.depth >= depth {
             let value = from_tt_value(e.value, ply);
@@ -480,7 +558,9 @@ fn negamax_inner(
     } else {
         0
     };
-    tt.store(h, depth, to_tt_value(best_val, ply), flag, best_move);
+    if use_tt {
+        tt.store(h, depth, to_tt_value(best_val, ply), flag, best_move);
+    }
     Ok(best_val)
 }
 
@@ -627,16 +707,29 @@ fn find_best_move_impl(
         deadline_ms,
         // The root position itself is a visited node under a budget.
         nodes: if node_limit.is_some() { 1 } else { 0 },
-        prior_hashes: {
+        prior_counts: {
             // Positions before the last capture hold more pieces than any
-            // position the search can reach, so only the quiet tail (at
-            // most 101 entries) can ever repeat; this bounds the per-node
-            // scan whatever history the caller supplies.
+            // position the search can reach before its next capture, so
+            // only the quiet tail (at most 101 entries) can ever repeat.
+            // Count actual occurrences in that tail; the root itself is an
+            // actual occurrence even when the caller supplied no context.
             let keep = (context.since_capture as usize).saturating_add(1);
             let all = context.prior_hashes;
-            all[all.len().saturating_sub(keep)..].to_vec()
+            let tail = &all[all.len().saturating_sub(keep)..];
+            let mut counts = crate::hash::FxHashMap::default();
+            for &h in tail {
+                let entry = counts.entry(h).or_insert(0u8);
+                *entry = entry.saturating_add(1);
+            }
+            if all.last() != Some(&state.hash) {
+                let entry = counts.entry(state.hash).or_insert(0u8);
+                *entry = entry.saturating_add(1);
+            }
+            counts
         },
-        path_hashes: vec![state.hash],
+        // Hypothetical positions after the root only; the root itself is
+        // already counted in prior_counts and must not count twice.
+        path_hashes: Vec::new(),
         root_side: state.side,
         node_limit,
     };
@@ -948,7 +1041,7 @@ mod tests {
         Ctx {
             deadline_ms: None,
             nodes: 0,
-            prior_hashes: Vec::new(),
+            prior_counts: crate::hash::FxHashMap::default(),
             path_hashes: Vec::new(),
             root_side: Side::Bottom,
             node_limit: None,
@@ -968,11 +1061,11 @@ mod tests {
         let mut state = State::from_board(board, Side::Bottom);
         let mut history = HistoryTable::new();
         let mut c = ctx();
-        let v = quiescence(&mut state, -INF, INF, &mut history, &mut c, 0, 0, 5).expect("no limit");
+        let v = quiescence_child(&mut state, -INF, INF, &mut history, &mut c, 0, 0, 5).expect("no limit");
         assert_eq!(v, -WIN + 7);
         // The side next to the enemy den scores the exact win-in-1.
         let mut top = State::from_board(state.board.clone(), Side::Top);
-        let v = quiescence(&mut top, -INF, INF, &mut history, &mut c, 0, 0, 5).expect("no limit");
+        let v = quiescence_child(&mut top, -INF, INF, &mut history, &mut c, 0, 0, 5).expect("no limit");
         assert_eq!(v, WIN - 6);
     }
 }

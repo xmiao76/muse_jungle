@@ -190,9 +190,10 @@ fn winning_side_captures_before_the_quiet_horizon() {
 
 #[test]
 fn losing_side_steers_into_the_repeated_position() {
-    // Bottom is down an elephant and a lion. One wolf step repeats a
-    // position from earlier in the game (drawish in search); every other
-    // step keeps the losing evaluation. Search must prefer the repeat.
+    // Bottom is down an elephant and a lion. One wolf step produces a
+    // position that has already occurred twice, drawing immediately under
+    // v2; every other step keeps the losing evaluation. Search must
+    // prefer the third repetition.
     let board = board_with(&[
         (6, 3, Side::Bottom, Piece::Wolf),
         (2, 3, Side::Top, Piece::Elephant),
@@ -205,12 +206,61 @@ fn losing_side_steers_into_the_repeated_position() {
         .expect("wolf can step to (6,2)");
     let mut after = s.clone();
     apply(&mut after, repeat);
-    let prior = [after.hash];
+    let prior = [after.hash, after.hash, s.hash];
     let ctx = SearchContext::new(40, &prior);
     let m = find_best_move_with_context(&s, 2, 0, ctx).expect("move");
     assert_eq!(
         (m.tr, m.tc),
         (6, 2),
-        "the losing side should take the drawish repetition"
+        "the losing side should take the third repetition"
     );
+}
+
+#[test]
+fn ahead_refuses_and_behind_takes_third_repetition_from_game_history() {
+    use jungle_engine::game::Game;
+    use jungle_engine::search::find_best_move_bounded_with_context;
+
+    // The brief's shuffle: after seven plies Blue (Top) dog on square 5
+    // can step back to 6 and recreate the starting position a third time.
+    fn shuffled(extra: (i32, i32, Side)) -> Game {
+        let board = board_with(&[
+            (6, 0, Side::Bottom, Piece::Cat),
+            (0, 6, Side::Top, Piece::Dog),
+            (extra.0, extra.1, extra.2, Piece::Elephant),
+        ]);
+        let mut g = Game::from_state(State::from_board(board, Side::Bottom), 0);
+        for (fr, fc, tr, tc) in [
+            (6, 0, 6, 1),
+            (0, 6, 0, 5),
+            (6, 1, 6, 0),
+            (0, 5, 0, 6),
+            (6, 0, 6, 1),
+            (0, 6, 0, 5),
+            (6, 1, 6, 0),
+        ] {
+            let m = gen_moves(&g.state)
+                .into_iter()
+                .find(|m| (m.fr, m.fc, m.tr, m.tc) == (fr, fc, tr, tc))
+                .expect("shuffle move is legal");
+            g.apply(m);
+        }
+        assert_eq!(g.state.side, Side::Top);
+        g
+    }
+    let choose = |g: &Game| {
+        let ctx = SearchContext::new(g.since_capture, g.position_hashes());
+        find_best_move_bounded_with_context(&g.state, Difficulty::Hard, 20_000, 5, ctx)
+            .expect("move")
+    };
+
+    // Extra Blue elephant: Blue is ahead and keeps playing.
+    let ahead = shuffled((0, 0, Side::Top));
+    let m = choose(&ahead);
+    assert_ne!((m.fr, m.fc, m.tr, m.tc), (0, 5, 0, 6), "ahead must not draw");
+
+    // Extra Red elephant: Blue is behind and takes the draw.
+    let behind = shuffled((8, 6, Side::Bottom));
+    let m = choose(&behind);
+    assert_eq!((m.fr, m.fc, m.tr, m.tc), (0, 5, 0, 6), "behind takes the draw");
 }

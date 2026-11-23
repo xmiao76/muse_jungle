@@ -37,6 +37,36 @@ def test_ai_vs_ai_does_not_swap_state():
     # flipping view shouldn't change legal moves count
     assert len(moves_normal)>0
 
+def _play(gs, fr, fc, tr, tc):
+    move = [m for m in gs.legal_moves()
+            if (m.from_r, m.from_c, m.to_r, m.to_c) == (fr, fc, tr, tc)][0]
+    gs.apply_move(move)
+
+def test_repetition_draw_and_undo():
+    board=[[None]*COLS for _ in range(ROWS)]
+    board[6][0]=(Side.BOTTOM, PieceType.CAT)  # red cat @42
+    board[0][6]=(Side.TOP, PieceType.DOG)     # blue dog @6
+    seq=[(6,0,6,1),(0,6,0,5),(6,1,6,0),(0,5,0,6),
+         (6,0,6,1),(0,6,0,5),(6,1,6,0),(0,5,0,6)]
+    gs=GameState(board=[row[:] for row in board], side_to_move=Side.BOTTOM)
+    for move in seq[:7]:
+        _play(gs, *move)
+    assert gs.outcome() is None
+    _play(gs, *seq[7])
+    assert gs.outcome()==("drawn", None, "repetition")
+    assert gs.is_terminal() and gs.winner() is None
+    assert gs.since_capture==8
+    gs.undo()
+    assert gs.outcome() is None
+    assert gs.since_capture==7
+
+    precedence=GameState(board=[row[:] for row in board],
+                         side_to_move=Side.BOTTOM, since_capture=92)
+    for move in seq:
+        _play(precedence, *move)
+    assert precedence.since_capture==100
+    assert precedence.outcome()==("drawn", None, "repetition")
+
 def test_game_serialization():
     gs=new_game(Side.TOP)
     d=gs.to_dict()

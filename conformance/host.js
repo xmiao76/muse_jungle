@@ -161,8 +161,9 @@ try {
   const game = await instantiateEntrant(ENTRANTS.release, pane);
   const info = game.info();
   el("meta").textContent =
-    `${info.title} ${info.gameVersion} · model ${info.model} · code agent ${info.codeAgent} · ` +
-    `GitHub ${info.githubUrl} · engine ${info.engineVersion} · ${info.runtime} · ` +
+    `${info.title} ${info.gameVersion} · model ${info.model} · code agent ${info.codeAgent}` +
+    (info.modelPlatform ? ` · platform ${info.modelPlatform}` : "") +
+    ` · GitHub ${info.githubUrl} · engine ${info.engineVersion} · ${info.runtime} · ` +
     `rules ${info.rulesId} ${info.rulesDigest.slice(0, 12)}…`;
   game.render(toWire(createGame("red")), false, 1000);
 } catch (e) {

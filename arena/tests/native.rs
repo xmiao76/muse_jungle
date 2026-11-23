@@ -1,9 +1,10 @@
 //! Native tests for the arena adapter + renderer (no wasm needed).
 
 use jungle_arena::adapter::{
-    choose_index, snapshot_to_state, WireLevel, WireMove, WirePhase, WirePiece, WireSettings,
-    WireSide, WireSnapshot, GITHUB_URL,
+    choose_index, derive_prior_hashes, snapshot_to_state, WireLevel, WireMove, WirePhase,
+    WirePiece, WireSettings, WireSide, WireSnapshot,
 };
+use jungle_arena::identity::GITHUB_URL;
 use jungle_arena::render::{draw_frame, FRAME_BYTES};
 use jungle_engine::movegen::{gen_moves_sorted, initial_board, Piece, Side};
 use jungle_engine::rng::SplitMix64;
@@ -54,6 +55,44 @@ fn settings(seed: u32) -> WireSettings {
 #[test]
 fn github_url_metadata_is_the_public_repository() {
     assert_eq!(GITHUB_URL, "https://github.com/xmiao76/muse_jungle");
+}
+
+#[test]
+fn quiet_tail_fallback_derives_synthetic_history_hashes() {
+    // Sparse board after the brief's seven shuffle plies; rev deliberately
+    // disagrees with the history length so full canonical replay cannot
+    // validate and the quiet-tail undo derivation must supply the hashes.
+    let mut snap = opening(WireSide::Blue);
+    snap.board = vec![None; 63];
+    snap.board[42] = Some(WirePiece { owner: WireSide::Red, kind: Piece::Cat });
+    snap.board[5] = Some(WirePiece { owner: WireSide::Blue, kind: Piece::Dog });
+    snap.first_side = WireSide::Red;
+    snap.history = [
+        (42, 43), (6, 5), (43, 42), (5, 6), (42, 43), (6, 5), (43, 42),
+    ]
+    .iter()
+    .map(|&(src, dst)| WireMove { src, dst })
+    .collect();
+    snap.no_capture_plies = 7;
+    snap.rev = 999;
+    let state = snapshot_to_state(&snap);
+    let hashes = derive_prior_hashes(&snap, &state);
+    assert_eq!(hashes.len(), 8, "starting position plus seven plies");
+    assert_eq!(*hashes.last().unwrap(), state.hash);
+    // The starting sparse position (cat 42, dog 6, Red to move) is first.
+    let mut initial_board = jungle_engine::movegen::Board { sq: [None; 63] };
+    initial_board.set(6, 0, Some((jungle_engine::movegen::Side::Bottom, Piece::Cat)));
+    initial_board.set(0, 6, Some((jungle_engine::movegen::Side::Top, Piece::Dog)));
+    let initial = jungle_engine::movegen::State::from_board(
+        initial_board,
+        jungle_engine::movegen::Side::Bottom,
+    );
+    assert_eq!(hashes[0], initial.hash);
+
+    // Garbage history falls back to just the current hash, never panics.
+    let mut hostile = snap.clone();
+    hostile.history = vec![WireMove { src: 63, dst: 0 }];
+    assert_eq!(derive_prior_hashes(&hostile, &state), vec![state.hash]);
 }
 
 #[test]

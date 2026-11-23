@@ -1,5 +1,5 @@
 #!/bin/sh
-# Build the Arena component (release/jungle-muse-<version>.wasm), the
+# Build the Arena component (identity-derived release filename), the
 # conformance fixture component, and run the admission checklist.
 #
 #   sh tools/build_arena.sh
@@ -23,15 +23,15 @@ if [ -z "$WASM_TOOLS" ]; then
 fi
 echo "wasm-tools: $("$WASM_TOOLS" --version)"
 
-VERSION=$(sed -n 's/^version = "\(.*\)"/\1/p' arena/Cargo.toml | head -1)
-OUT="release/jungle-muse-$VERSION.wasm"
+FILENAME=$(node tools/arena/release-filename.mjs)
+OUT="release/$FILENAME"
 mkdir -p release target/fixture
 
 cargo build --release --target wasm32-unknown-unknown --manifest-path arena/Cargo.toml
 "$WASM_TOOLS" component new arena/target/wasm32-unknown-unknown/release/jungle_arena.wasm -o "$OUT"
 # Exactly one current release component may live in release/; older
 # versions remain available from their git tags for head-to-head play.
-for old in release/jungle-muse-*.wasm; do
+for old in release/jungle-*.wasm; do
     [ -e "$old" ] || continue
     [ "$old" = "$OUT" ] || rm -f "$old"
 done

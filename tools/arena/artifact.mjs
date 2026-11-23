@@ -1,7 +1,8 @@
 // Central release-artifact resolution: the Arena component version lives
-// in arena/Cargo.toml and nowhere else. Kept dependency-free (unlike
-// load-component.mjs, which imports jco) so tests and build scripts can
-// resolve the release filename even when tools/arena/node_modules is absent.
+// in arena/Cargo.toml and the release identity in arena/src/identity.rs,
+// nowhere else. Kept dependency-free (unlike load-component.mjs, which
+// imports jco) so tests and build scripts can resolve the identity-derived
+// release filename even when tools/arena/node_modules is absent.
 import { readFileSync } from "node:fs";
 import { basename, dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -15,14 +16,55 @@ export function arenaVersion(root = ROOT) {
   return match[1];
 }
 
+function identityConstant(source, name) {
+  const match = source.match(new RegExp(`pub const ${name}: &str = "([^"]*)";`));
+  if (!match) throw new Error(`arena/src/identity.rs: ${name} string constant not found`);
+  return match[1];
+}
+
+/** The identity constants from arena/src/identity.rs, the one source. */
+export function releaseIdentity(root = ROOT) {
+  const source = readFileSync(resolve(root, "arena", "src", "identity.rs"), "utf8");
+  const model = identityConstant(source, "MODEL").trim();
+  const codeAgent = identityConstant(source, "CODE_AGENT").trim();
+  const modelPlatform = identityConstant(source, "MODEL_PLATFORM").trim();
+  const githubUrl = identityConstant(source, "GITHUB_URL").trim();
+  const title = modelPlatform
+    ? `Jungle — ${model} · ${codeAgent} · ${modelPlatform}`
+    : `Jungle — ${model} · ${codeAgent}`;
+  return { model, codeAgent, modelPlatform, githubUrl, title };
+}
+
+/** Brief slug rule: lowercase; non-[a-z0-9] runs collapse to one hyphen. */
+export function slugifySegment(segment) {
+  return String(segment)
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "");
+}
+
+export function releaseFilename(identity, version) {
+  const parts = [
+    "jungle",
+    slugifySegment(identity.model),
+    slugifySegment(identity.codeAgent),
+    slugifySegment(identity.modelPlatform),
+  ].filter(Boolean);
+  return `${parts.join("-")}-${version}.wasm`;
+}
+
 export function releaseArtifact(root = ROOT) {
   const version = arenaVersion(root);
-  const filename = `jungle-muse-${version}.wasm`;
+  const identity = releaseIdentity(root);
+  const filename = releaseFilename(identity, version);
   return {
     version,
+    identity,
+    title: identity.title,
     filename,
     path: resolve(root, "release", filename),
-    // jco module/file base name used by loaders.hosts.
+    // jco module/file base name used by loaders/hosts (internal, stable).
     moduleName: "jungle-muse",
   };
 }

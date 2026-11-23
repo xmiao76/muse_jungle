@@ -1,0 +1,189 @@
+{
+  "version": "1.2.0",
+  "build": "release/index.html",
+  "buildSha256": "67dddf2c9b38a950bffa215ee5bc0f66d1511d18424253cae431b3b11d99d2f4",
+  "browser": "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe",
+  "shots": [
+    {
+      "file": "loading-or-menu-early.png",
+      "state": "loading-or-menu-early",
+      "viewport": null,
+      "note": "captured as soon as the menu DOM exists (loading status visible until engine info returns)"
+    },
+    {
+      "file": "menu.png",
+      "state": "menu",
+      "viewport": null,
+      "note": "menu with segmented controls, engine ready"
+    },
+    {
+      "file": "menu-390x844.png",
+      "state": "menu",
+      "viewport": [
+        390,
+        844
+      ],
+      "note": "menu, phone viewport"
+    },
+    {
+      "file": "menu-720x600.png",
+      "state": "menu",
+      "viewport": [
+        720,
+        600
+      ],
+      "note": "menu, desktop minimum"
+    },
+    {
+      "file": "arena-download.png",
+      "state": "arena-download",
+      "viewport": null,
+      "note": "menu scrolled to the Arena download card (filename + SHA-256)"
+    },
+    {
+      "file": "help.png",
+      "state": "help",
+      "viewport": null,
+      "note": "How to Play dialog"
+    },
+    {
+      "file": "opening.png",
+      "state": "opening",
+      "viewport": null,
+      "note": "Human vs AI opening, Red to move"
+    },
+    {
+      "file": "selection.png",
+      "state": "selection",
+      "viewport": null,
+      "note": "piece selected with legal-move hints"
+    },
+    {
+      "file": "after-first-exchange.png",
+      "state": "after-first-exchange",
+      "viewport": null,
+      "note": "one human move and the AI reply"
+    },
+    {
+      "file": "game-360x640.png",
+      "state": "game",
+      "viewport": [
+        360,
+        640
+      ],
+      "note": "in-game at 360x640"
+    },
+    {
+      "file": "game-768x1024.png",
+      "state": "game",
+      "viewport": [
+        768,
+        1024
+      ],
+      "note": "in-game at 768x1024"
+    },
+    {
+      "file": "game-1920x1080.png",
+      "state": "game",
+      "viewport": [
+        1920,
+        1080
+      ],
+      "note": "in-game at 1920x1080"
+    },
+    {
+      "file": "ai-vs-ai.png",
+      "state": "ai-vs-ai",
+      "viewport": null,
+      "note": "AI vs AI watch game in progress (thinking state cycles)"
+    },
+    {
+      "file": "terminal.png",
+      "state": "terminal",
+      "viewport": null,
+      "note": "end-of-game dialog after a full AI-vs-AI game"
+    },
+    {
+      "file": "error.png",
+      "state": "error",
+      "viewport": null,
+      "note": "engine failed to load: status text + Retry (WebAssembly blocked pre-boot)"
+    },
+    {
+      "file": "arena-opening.png",
+      "state": "arena:arena-opening.png",
+      "viewport": [
+        448,
+        576
+      ],
+      "note": "settled opening, unflipped"
+    },
+    {
+      "file": "arena-opening-flipped.png",
+      "state": "arena:arena-opening-flipped.png",
+      "viewport": [
+        448,
+        576
+      ],
+      "note": "settled opening, flipped"
+    },
+    {
+      "file": "arena-midgame.png",
+      "state": "arena:arena-midgame.png",
+      "viewport": [
+        448,
+        576
+      ],
+      "note": "settled after 12 plies at 5k nodes"
+    },
+    {
+      "file": "arena-midgame-flipped.png",
+      "state": "arena:arena-midgame-flipped.png",
+      "viewport": [
+        448,
+        576
+      ],
+      "note": "same position, flipped"
+    },
+    {
+      "file": "arena-mid-animation.png",
+      "state": "arena:arena-mid-animation.png",
+      "viewport": [
+        448,
+        576
+      ],
+      "note": "mid-animation interpolation of the last move"
+    },
+    {
+      "file": "arena-mid-animation-flipped.png",
+      "state": "arena:arena-mid-animation-flipped.png",
+      "viewport": [
+        448,
+        576
+      ],
+      "note": "mid-animation, flipped"
+    },
+    {
+      "file": "arena-terminal.png",
+      "state": "arena:arena-terminal.png",
+      "viewport": [
+        448,
+        576
+      ],
+      "note": "terminal banner (synthetic won/den status on a real position)"
+    },
+    {
+      "file": "arena-terminal-flipped.png",
+      "state": "arena:arena-terminal-flipped.png",
+      "viewport": [
+        448,
+        576
+      ],
+      "note": "terminal banner, flipped"
+    }
+  ],
+  "component": {
+    "file": "jungle-muse-wonder-full-1-0-contributor-deepseek-harness-official-1.2.0.wasm",
+    "sha256": "9abcbd5eb9b03c4c8eee8a146a27ea253e2dd6314288820a33cdc8565b987d46"
+  }
+}
