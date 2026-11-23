@@ -9,10 +9,13 @@ run below is also logged in `STRENGTH.md` (rows 23–29).
 
 ## Binaries
 
-- **Shipped 1.2.0:** `release/jungle-muse-wonder-full-1-0-contributor-deepseek-harness-official-1.2.0.wasm`,
-  90,213 bytes, SHA-256
-  `9abcbd5eb9b03c4c8eee8a146a27ea253e2dd6314288820a33cdc8565b987d46`
-  (arena 1.2.0, engine 0.3.0, rules `desktop-jungle-v2`).
+- **Shipped 1.2.0:** `release/muse-wonder-full-1-0-contributor-deepseek-harness-1.2.0.wasm`,
+  90,305 bytes, SHA-256
+  `c4870a6fe5bd80b6243e58a9315516c4477987e4f93a3e991834c5a837b521b9`
+  (arena 1.2.0, engine 0.3.0, rules `desktop-jungle-v2`). It is the
+  earlier same-day 1.2.0 build (`9abcbd5e…`) with only the simplified
+  title/filename naming; rows 30/30b in `STRENGTH.md` prove identical
+  games over 260 paired games.
 - **Immediate previous release:** the shipped 1.1.0 component
   `b3df0798…` (rules v1), preserved under `target/candidates/`.
 - **Frozen v1.0.0:** commit `22d69d8`, component `df6805ae…`.

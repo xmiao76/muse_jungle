@@ -14,17 +14,18 @@ The complete brief is [`jungle_prompt.md`](jungle_prompt.md).
 |---|---|---|
 | Standalone web game | Open the hosted site (below), choose difficulty and who moves first (playing Red), and play against the AI. | `ui/` + the Rust engine compiled to a core WebAssembly module in a Web Worker. |
 | Local test page, [`release/index.html`](release/index.html) | **Double-click it** (`file://`) — no server, no network, no build — and play the full game. Its **Download Arena .wasm** button saves the exact release component bytes. | One HTML file (347 KiB) with CSS/JS and both Wasm binaries embedded; engine in a Blob-URL worker (main-thread fallback). |
-| Arena entrant, [`release/jungle-muse-wonder-full-1-0-contributor-deepseek-harness-official-1.2.0.wasm`](release/jungle-muse-wonder-full-1-0-contributor-deepseek-harness-official-1.2.0.wasm) | Upload this one file on the Jungle Arena's Upload page, wait for every admission stage to pass, then pick **Play in left seat** or **Play in right seat**. | WebAssembly Component Model binary implementing `jungle:arena/competitor@1.0.0` (`wit/jungle.wit`) — strategy, renderer and art inside; imports only `display`. |
+| Arena entrant, [`release/muse-wonder-full-1-0-contributor-deepseek-harness-1.2.0.wasm`](release/muse-wonder-full-1-0-contributor-deepseek-harness-1.2.0.wasm) | Upload this one file on the Jungle Arena's Upload page, wait for every admission stage to pass, then pick **Play in left seat** or **Play in right seat**. | WebAssembly Component Model binary implementing `jungle:arena/competitor@1.0.0` (`wit/jungle.wit`) — strategy, renderer and art inside; imports only `display`. |
 
 The release filename is the slugified identity
-(`jungle-<model>-<code-agent>-<model-platform>-<version>.wasm`), derived by
-the build from the one identity module (`arena/src/identity.rs`).
+(`<model>-<code-agent>[-<model-platform>]-<version>.wasm`, with no segment
+for the `official` platform), derived by the build from the one identity
+module (`arena/src/identity.rs`).
 
 SHA-256 (also in [`release/SHA256.txt`](release/SHA256.txt)):
 
 ```
-9abcbd5eb9b03c4c8eee8a146a27ea253e2dd6314288820a33cdc8565b987d46  jungle-muse-wonder-full-1-0-contributor-deepseek-harness-official-1.2.0.wasm
-67dddf2c9b38a950bffa215ee5bc0f66d1511d18424253cae431b3b11d99d2f4  index.html
+c4870a6fe5bd80b6243e58a9315516c4477987e4f93a3e991834c5a837b521b9  muse-wonder-full-1-0-contributor-deepseek-harness-1.2.0.wasm
+39f6d5f7794f89bf8d854b2b5ca97a8e729f33145608417e1a02cee67fd4154f  index.html
 ```
 
 Rules identity: `desktop-jungle-v2`, digest
@@ -37,8 +38,8 @@ gated by `python tools/check_rules_digest.py`).
 Ranked Arena identity for this program line (owner-selected; the component
 reports exactly this from `info()`, all from `arena/src/identity.rs`):
 model `muse-wonder-full-1.0-contributor`, code agent `DeepSeek Harness`,
-model platform `official`, title
-*Jungle — muse-wonder-full-1.0-contributor · DeepSeek Harness · official*,
+model platform `official` (stored in metadata; omitted from the composed
+name), title *muse-wonder-full-1.0-contributor · DeepSeek Harness*,
 engine 0.3.0, runtime `Rust (wasm32-unknown-unknown) + wit-bindgen`.
 Development history: the original game was built with **Muse Spark** via
 **Muse Code** (CLI); the 1.0.0 Arena release used
@@ -73,7 +74,7 @@ desktop/  Tauri shell (native speed) + host.rs session views, tested anywhere
 ui/js/    shared UI: main, renderer, client, wasm/worker transports,
           single-file entry (single-main.js)
 public/   built static site (gitignored) — this dir alone goes to Pages
-release/  committed artifacts: jungle-muse-wonder-full-1-0-contributor-deepseek-harness-official-1.2.0.wasm, index.html, arena-info.json, SHA256.txt
+release/  committed artifacts: muse-wonder-full-1-0-contributor-deepseek-harness-1.2.0.wasm, index.html, arena-info.json, SHA256.txt
 ```
 
 ```bash
@@ -103,7 +104,7 @@ python -m pytest -q               # Python oracle
   extract, copy `wasm-tools(.exe)` to `tools/bin/`. CI does the same.
 - jco: `@bytecodealliance/jco-transpile 0.24.0`, dev-only in `tools/arena/`
   (`npm install` there once; `package-lock.json` committed). Node 22 in CI.
-- Verify any release file: `tools/bin/wasm-tools component wit release/jungle-muse-wonder-full-1-0-contributor-deepseek-harness-official-1.2.0.wasm`
+- Verify any release file: `tools/bin/wasm-tools component wit release/muse-wonder-full-1-0-contributor-deepseek-harness-1.2.0.wasm`
   must print exactly one import (`jungle:arena/display@1.0.0`) and one
   export (`jungle:arena/game@1.0.0`); `node tools/check_admission.mjs`
   runs the full Arena admission checklist locally.
@@ -139,7 +140,7 @@ locally instead, see Verification.)
 **Double-click `release/index.html`** — the complete game in one file,
 playable from `file://` with no server and no network. Red moves first;
 by default you play Red. Its menu shows the Arena file's identity and
-SHA-256, and **Download Arena .wasm** saves `jungle-muse-wonder-full-1-0-contributor-deepseek-harness-official-1.2.0.wasm`
+SHA-256, and **Download Arena .wasm** saves `muse-wonder-full-1-0-contributor-deepseek-harness-1.2.0.wasm`
 byte-identically for upload to the Arena.
 
 Alternatively (Windows), double-click `packaging\run_web_local.bat` — it
@@ -270,7 +271,7 @@ WebView2 ships with Windows 10/11).
 ## Verification (2026-11-23, game version 1.2.0)
 
 - **Admission:** `node tools/check_admission.mjs` — **PASS (57 checks)** on
-  the 1.2.0 component (90,213 bytes, SHA-256 above): size,
+  the 1.2.0 component (90,305 bytes, SHA-256 above): size,
   component preamble, exact WIT world (`wasm-tools component wit`: only the
   `display` import / `game` export), jco transpile, metadata rules ID/digest
   byte-exact and required `github-url` of the form
@@ -278,7 +279,7 @@ WebView2 ships with Windows 10/11).
   nodes; both orientations present exactly one opaque 448×576 frame),
   determinism across instances and after renders,
   flip-differs/settled-identical, terminal/jump frames.
-  Opening timings inside admission: 20k nodes 23 ms, 500k (Hard) 463 ms.
+  Opening timings inside admission: 20k nodes 23 ms, 500k (Hard) 528 ms.
 - **Strength:** under the v2 referee the shipped 1.2.0 is statistically
   identical to the previous release (−2.6 Elo [−7.1, +1.9] at 20k over 400
   pairs; −4.3 [−23.6, +14.9] at 500k), and the v2 build scores
@@ -315,8 +316,8 @@ WebView2 ships with Windows 10/11).
   main-thread fallback), a real two-click move (Rat g3-g4) played with a
   **Hard** AI reply inside 1 s of the transport request (932 ms Chrome /
   952 ms Edge, with the `deadlineEpochMs` parameter verified), and
-  **Download Arena .wasm produced a byte-identical file** under the new
-  identity-derived filename in both browsers. Firefox and Safari were not
+  **Download Arena .wasm produced a byte-identical file** under the
+  simplified identity-derived filename in both browsers. Firefox and Safari were not
   available in this environment.
 - **Desktop shell:** `cargo check --manifest-path desktop/Cargo.toml` does
   **not** pass, for pre-existing reasons unrelated to v1.1: the committed

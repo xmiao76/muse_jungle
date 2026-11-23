@@ -22,6 +22,12 @@ function identityConstant(source, name) {
   return match[1];
 }
 
+/** The platform segment named in title/filename: empty and `official` omit it. */
+export function namedPlatform(modelPlatform) {
+  const platform = String(modelPlatform ?? "").trim();
+  return platform && platform !== "official" ? platform : "";
+}
+
 /** The identity constants from arena/src/identity.rs, the one source. */
 export function releaseIdentity(root = ROOT) {
   const source = readFileSync(resolve(root, "arena", "src", "identity.rs"), "utf8");
@@ -29,9 +35,10 @@ export function releaseIdentity(root = ROOT) {
   const codeAgent = identityConstant(source, "CODE_AGENT").trim();
   const modelPlatform = identityConstant(source, "MODEL_PLATFORM").trim();
   const githubUrl = identityConstant(source, "GITHUB_URL").trim();
-  const title = modelPlatform
-    ? `Jungle — ${model} · ${codeAgent} · ${modelPlatform}`
-    : `Jungle — ${model} · ${codeAgent}`;
+  const named = namedPlatform(modelPlatform);
+  const title = named
+    ? `${model} · ${codeAgent} · ${named}`
+    : `${model} · ${codeAgent}`;
   return { model, codeAgent, modelPlatform, githubUrl, title };
 }
 
@@ -46,10 +53,9 @@ export function slugifySegment(segment) {
 
 export function releaseFilename(identity, version) {
   const parts = [
-    "jungle",
     slugifySegment(identity.model),
     slugifySegment(identity.codeAgent),
-    slugifySegment(identity.modelPlatform),
+    slugifySegment(namedPlatform(identity.modelPlatform)),
   ].filter(Boolean);
   return `${parts.join("-")}-${version}.wasm`;
 }

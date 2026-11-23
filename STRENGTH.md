@@ -284,6 +284,8 @@ Windows 10, 8 logical CPUs, Node 26, 6-7 concurrent shards.
 | 28b | same | 500k | 40 | 49.4% | −4.3 [−23.6, +14.9] | 55/80 | statistically identical (35/40 pairs split) |
 | 29 | **final suite ordering**: Medium vs Easy, first v2 build @100k host budget | 100k | 100 | 81.8% | **+260.5 [+215.1, +315.0]** | 47/200 | Medium > Easy |
 | 29b | Hard vs Medium, first v2 build | 100k | 100 | 70.3% | **+149.3 [+115.0, +186.5]** | 91/200 | Hard > Medium |
+| 30 | simplified-title/filename rebuild `c4870a6f` vs final v1.2.0 `9abcbd5e` | 20k | 200 | 50.0% | +0.0 [+0.0, +0.0] | 174/400 | identical games: all 200 pairs 1–1 |
+| 30b | same | 100k | 60 | 50.0% | +0.0 [+0.0, +0.0] | 50/120 | identical games: all 60 pairs 1–1 |
 
 Stop rule reached: the minimum gate is met by a wide margin (row 12) and
 the last candidates (T2, E4c, E3b) were rejected in a row. The engine is
@@ -329,7 +331,11 @@ terminal) recovered +13.5 [−2.6, +29.6] @20k and +34.9 [+2.0, +68.3] @500k
 against the first v2 build (rows 27/27b) and was kept. The shipped 1.2.0
 component (`9abcbd5e`, 90,213 bytes) then measured statistically identical
 to the previous release under v2 rules: −2.6 [−7.1, +1.9] @20k (384/400
-pairs split) and −4.3 [−23.6, +14.9] @500k (rows 28/28b). Against frozen
+pairs split) and −4.3 [−23.6, +14.9] @500k (rows 28/28b). A later
+same-day naming simplification dropped the title's `Jungle —` prefix and
+the filename's `jungle-`/`official` segments; the renamed shipped
+component (`c4870a6f`, 90,305 bytes) played identical games to `9abcbd5e`
+in rows 30/30b. Against frozen
 v1.0.0 under the v2 referee the first v2 build scored +277.0
 [+257.2, +298.5] @20k (row 25). Final standalone Hard timing: 40 moves
 951/954/955 ms and a full 68-ply drawn AI-vs-AI game at 947/953/955 ms.

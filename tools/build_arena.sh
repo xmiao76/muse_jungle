@@ -31,7 +31,7 @@ cargo build --release --target wasm32-unknown-unknown --manifest-path arena/Carg
 "$WASM_TOOLS" component new arena/target/wasm32-unknown-unknown/release/jungle_arena.wasm -o "$OUT"
 # Exactly one current release component may live in release/; older
 # versions remain available from their git tags for head-to-head play.
-for old in release/jungle-*.wasm; do
+for old in release/*.wasm; do
     [ -e "$old" ] || continue
     [ "$old" = "$OUT" ] || rm -f "$old"
 done

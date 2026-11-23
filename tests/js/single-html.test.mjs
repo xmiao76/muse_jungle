@@ -71,7 +71,7 @@ test("single-file HTML: self-contained, payload hashes match artifacts", async (
   assert.equal(info.info.modelPlatform, "official");
   assert.equal(
     info.info.title,
-    "Jungle — muse-wonder-full-1.0-contributor · DeepSeek Harness · official",
+    "muse-wonder-full-1.0-contributor · DeepSeek Harness",
   );
   assert.equal(info.info.engineVersion, "0.3.0");
 
@@ -162,7 +162,7 @@ test("generated single-file bundle executes and plays its opening", async (t) =>
     await import(`${pathToFileURL(execPath).href}?run=${Date.now()}`);
     await ticks(60);
     const els = doc.els;
-    assert.match(els["menu-info"].textContent, /Jungle — muse-wonder-full-1\.0-contributor/);
+    assert.match(els["menu-info"].textContent, /^muse-wonder-full-1\.0-contributor · DeepSeek Harness 1\.2\.0/);
     assert.equal(els["github-link"].href, "https://github.com/xmiao76/muse_jungle");
     assert.equal(els["arena-box"].hidden, false);
     assert.equal(globalThis.__jungleTransport.usingFallback, true, "Node has no Worker; generated bundle uses its embedded fallback");

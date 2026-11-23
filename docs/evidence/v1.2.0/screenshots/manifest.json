@@ -1,7 +1,7 @@
 {
   "version": "1.2.0",
   "build": "release/index.html",
-  "buildSha256": "67dddf2c9b38a950bffa215ee5bc0f66d1511d18424253cae431b3b11d99d2f4",
+  "buildSha256": "39f6d5f7794f89bf8d854b2b5ca97a8e729f33145608417e1a02cee67fd4154f",
   "browser": "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe",
   "shots": [
     {
@@ -183,7 +183,7 @@
     }
   ],
   "component": {
-    "file": "jungle-muse-wonder-full-1-0-contributor-deepseek-harness-official-1.2.0.wasm",
-    "sha256": "9abcbd5eb9b03c4c8eee8a146a27ea253e2dd6314288820a33cdc8565b987d46"
+    "file": "muse-wonder-full-1-0-contributor-deepseek-harness-1.2.0.wasm",
+    "sha256": "c4870a6fe5bd80b6243e58a9315516c4477987e4f93a3e991834c5a837b521b9"
   }
 }

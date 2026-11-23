@@ -14,24 +14,34 @@ pub const RUNTIME: &str = "Rust (wasm32-unknown-unknown) + wit-bindgen";
 /// Game version reported by `info()` (the arena crate version).
 pub const GAME_VERSION: &str = env!("CARGO_PKG_VERSION");
 
-/// The Arena catalog title, built from the identity parts verbatim:
-/// `Jungle — <model> · <code-agent>` plus ` · <model-platform>` whenever
-/// the platform is non-empty (`official` included). Never hand-typed.
+/// The platform named in the title/filename, if any: an empty platform
+/// and the literal `official` both append no segment (the metadata field
+/// itself still stores `official` verbatim).
+fn named_platform(model_platform: &str) -> Option<&str> {
+    let platform = model_platform.trim();
+    if platform.is_empty() || platform == "official" {
+        None
+    } else {
+        Some(platform)
+    }
+}
+
+/// The Arena catalog title, built from the identity parts verbatim with
+/// no `Jungle` prefix: `<model> · <code-agent>` plus ` · <platform>` only
+/// for a named (non-`official`) platform. Never hand-typed.
 pub fn title() -> String {
     compose_title(MODEL, CODE_AGENT, MODEL_PLATFORM)
 }
 
 fn compose_title(model: &str, code_agent: &str, model_platform: &str) -> String {
-    let platform = model_platform.trim();
-    if platform.is_empty() {
-        format!("Jungle — {} · {}", model.trim(), code_agent.trim())
-    } else {
-        format!(
-            "Jungle — {} · {} · {}",
+    match named_platform(model_platform) {
+        None => format!("{} · {}", model.trim(), code_agent.trim()),
+        Some(platform) => format!(
+            "{} · {} · {}",
             model.trim(),
             code_agent.trim(),
             platform
-        )
+        ),
     }
 }
 
@@ -54,22 +64,18 @@ pub fn slugify_segment(segment: &str) -> String {
     out
 }
 
-/// `jungle-<model>-<code-agent>[-<model-platform>]-<version>.wasm`, built
-/// from the identity constants; the platform segment appears only when the
-/// platform slug is non-empty, and the version keeps its dots.
+/// `<model>-<code-agent>[-<model-platform>]-<version>.wasm` (no `jungle`
+/// prefix), built from the identity constants; the platform segment
+/// follows the title rule (absent for empty/`official`), and the version
+/// keeps its dots.
 pub fn release_filename() -> String {
     release_filename_for(MODEL, CODE_AGENT, MODEL_PLATFORM, GAME_VERSION)
 }
 
 fn release_filename_for(model: &str, code_agent: &str, model_platform: &str, version: &str) -> String {
-    let mut parts = vec![
-        "jungle".to_string(),
-        slugify_segment(model),
-        slugify_segment(code_agent),
-    ];
-    let platform = slugify_segment(model_platform);
-    if !platform.is_empty() {
-        parts.push(platform);
+    let mut parts = vec![slugify_segment(model), slugify_segment(code_agent)];
+    if let Some(platform) = named_platform(model_platform) {
+        parts.push(slugify_segment(platform));
     }
     parts.retain(|p| !p.is_empty());
     format!("{}-{version}.wasm", parts.join("-"))
@@ -83,12 +89,13 @@ mod tests {
     fn selected_identity_title_and_filename() {
         assert_eq!(
             title(),
-            "Jungle — muse-wonder-full-1.0-contributor · DeepSeek Harness · official"
+            "muse-wonder-full-1.0-contributor · DeepSeek Harness"
         );
+        assert_eq!(MODEL_PLATFORM, "official", "metadata still stores official");
         assert_eq!(
             release_filename(),
             format!(
-                "jungle-muse-wonder-full-1-0-contributor-deepseek-harness-official-{GAME_VERSION}.wasm"
+                "muse-wonder-full-1-0-contributor-deepseek-harness-{GAME_VERSION}.wasm"
             )
         );
         for field in [MODEL, CODE_AGENT, MODEL_PLATFORM, GITHUB_URL, RUNTIME] {
@@ -98,18 +105,27 @@ mod tests {
     }
 
     #[test]
-    fn title_and_filename_omit_empty_platform() {
-        assert_eq!(
-            compose_title("Model X", "Agent Y", ""),
-            "Jungle — Model X · Agent Y"
-        );
+    fn title_and_filename_omit_empty_and_official_platform() {
+        assert_eq!(compose_title("Model X", "Agent Y", ""), "Model X · Agent Y");
         assert_eq!(
             compose_title("Model X", "Agent Y", "  official "),
-            "Jungle — Model X · Agent Y · official"
+            "Model X · Agent Y"
+        );
+        assert_eq!(
+            compose_title("Model X", "Agent Y", "SomeProvider"),
+            "Model X · Agent Y · SomeProvider"
         );
         assert_eq!(
             release_filename_for("Model X", "Agent Y", "", "1.2.0"),
-            "jungle-model-x-agent-y-1.2.0.wasm"
+            "model-x-agent-y-1.2.0.wasm"
+        );
+        assert_eq!(
+            release_filename_for("Model X", "Agent Y", "official", "1.2.0"),
+            "model-x-agent-y-1.2.0.wasm"
+        );
+        assert_eq!(
+            release_filename_for("Model X", "Agent Y", "SomeProvider", "1.2.0"),
+            "model-x-agent-y-someprovider-1.2.0.wasm"
         );
     }
 
@@ -121,7 +137,11 @@ mod tests {
         assert_eq!(slugify_segment(" + "), "");
         assert_eq!(
             release_filename_for("Claude-Opus-5.5", "ClaudeCode", "official", "1.1.0"),
-            "jungle-claude-opus-5-5-claudecode-official-1.1.0.wasm"
+            "claude-opus-5-5-claudecode-1.1.0.wasm"
+        );
+        assert_eq!(
+            release_filename_for("Claude-Opus-5.5", "ClaudeCode", "SomeProvider", "1.1.0"),
+            "claude-opus-5-5-claudecode-someprovider-1.1.0.wasm"
         );
     }
 }

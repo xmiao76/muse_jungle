@@ -5,7 +5,7 @@ against `release/index.html` via `file://` in headless Chrome (Windows),
 writing the PNGs and `manifest.json` (with the exact `index.html` SHA-256)
 into [`screenshots/`](screenshots/). Arena frames are the exact 448×576
 RGBA frames from
-`release/jungle-muse-wonder-full-1-0-contributor-deepseek-harness-official-1.2.0.wasm`,
+`release/muse-wonder-full-1-0-contributor-deepseek-harness-1.2.0.wasm`,
 captured through `tools/arena/load-component.mjs`. The changed menu,
 Arena-download, phone-menu, help, and first-exchange shots were reviewed
 at 100%; the remaining shots were regenerated from the same deterministic
@@ -43,5 +43,6 @@ pieces are not meant to be read. On the 390×844 menu the GitHub link sits
 below the fold and is reached by scrolling, as before.
 
 Reviewed in DeepSeek Harness, 2026-11-23, for the identity/rules-v2
-changes. Final visual sign-off for this changed set remains the
-repository owner's.
+changes, and regenerated/re-reviewed the same day for the simplified
+title/filename (no `Jungle` prefix; no `official` segment). Final visual
+sign-off for this changed set remains the repository owner's.

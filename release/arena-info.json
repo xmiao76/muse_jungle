@@ -1,9 +1,9 @@
 {
-  "filename": "jungle-muse-wonder-full-1-0-contributor-deepseek-harness-official-1.2.0.wasm",
-  "sha256": "9abcbd5eb9b03c4c8eee8a146a27ea253e2dd6314288820a33cdc8565b987d46",
-  "size": 90213,
+  "filename": "muse-wonder-full-1-0-contributor-deepseek-harness-1.2.0.wasm",
+  "sha256": "c4870a6fe5bd80b6243e58a9315516c4477987e4f93a3e991834c5a837b521b9",
+  "size": 90305,
   "info": {
-    "title": "Jungle — muse-wonder-full-1.0-contributor · DeepSeek Harness · official",
+    "title": "muse-wonder-full-1.0-contributor · DeepSeek Harness",
     "gameVersion": "1.2.0",
     "model": "muse-wonder-full-1.0-contributor",
     "codeAgent": "DeepSeek Harness",

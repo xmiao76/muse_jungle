@@ -36,6 +36,15 @@
 > restoring the second-occurrence drawish search heuristic; see
 > `docs/evidence/v1.2.0/strength-report.md`. No commit/tag/push/upload was
 > made for this update.
+>
+> **Naming simplification (2026-11-23, later, uncommitted):** title/filename
+> dropped the `Jungle` prefix and the `official` segment (metadata still
+> stores `model-platform: official`): title
+> `muse-wonder-full-1.0-contributor · DeepSeek Harness`, file
+> `muse-wonder-full-1-0-contributor-deepseek-harness-1.2.0.wasm`
+> (`c4870a6f…`, 90,305 bytes), proven identical play vs `9abcbd5e` over
+> 260 paired games (STRENGTH rows 30/30b); admission, current Arena
+> conformance, Chrome/Edge smoke, and screenshots re-passed.
 
 Snapshot: 2026-11-21 23:45 PST. Repo `C:\GitHub\muse_jungle`, branch `main`,
 everything below is **uncommitted** on top of `22d69d8` (tag `v1.0.0`).
