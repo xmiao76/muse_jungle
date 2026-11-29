@@ -115,25 +115,24 @@ hosts the same UI over Tauri IPC.
 
 ### Web Deploy (Cloudflare Pages, free tier, static only)
 
-Pages project **muse-jungle**, served at `https://muse-jungle.pages.dev`
-(slug derived from the repo name; DNS subdomains cannot contain
-underscores). Deploy needs a Cloudflare login on the machine
+Live site: **<https://muse-jungle.pages.dev>** — Pages project
+**muse-jungle** (slug derived from the repo name; DNS subdomains cannot
+contain underscores). Deploy needs a Cloudflare login on the machine
 (`npx wrangler login` once, or `CLOUDFLARE_API_TOKEN`):
 
 ```bash
 sh tools/build_release.sh         # fresh artifacts + arena-info.json
 sh tools/build_wasm.sh && sh tools/build_web.sh
-npx wrangler pages deploy public --project-name muse-jungle
+npx wrangler pages deploy public --project-name muse-jungle --branch main
 ```
 
 Then verify the public URL in a browser: engine loads (menu shows model /
 code agent / engine / runtime / rules), one full game segment completes,
 **Download Arena .wasm** returns a file whose SHA-256 matches
 `release/SHA256.txt`. No Functions, no paid features, no secrets in the repo.
-(2026-11-21: no Cloudflare credentials were present in the build
-environment, so the live site still serves the previous build; the commands
-above are the verified redeploy path — `public/` was browser-verified
-locally instead, see Verification.)
+
+Current production deployment (2026-11-29): `ace0ad23` from commit
+`4f474af` (game version 1.2.0), verified as described under Verification.
 
 ## Quick Start (any OS, no build)
 
@@ -332,6 +331,17 @@ WebView2 ships with Windows 10/11).
   **passes** on the 1.2.0 component — admission, render-choice stability,
   instance isolation, flip reproducibility, and full matches as Red, as
   Blue, and against itself.
+- **Live site (2026-11-29):** <https://muse-jungle.pages.dev> serves
+  production deployment `ace0ad23` (commit `4f474af`). All 22 deployed
+  files are byte-identical to the local `public/` build, and both `.wasm`
+  files are served as `application/wasm`. In headless **Chrome 158** and
+  **Edge 158**, the live page loaded the engine in its Web Worker and showed
+  the 1.2.0 identity (`muse-wonder-full-1.0-contributor · DeepSeek Harness`,
+  `Platform official`, engine 0.3.0, rules `desktop-jungle-v2`) and the
+  GitHub link. It played a human move with a Hard reply inside 1 s (951 ms
+  in both), and **Download Arena .wasm** saved a file byte-identical to
+  `release/` (SHA-256 `c4870a6f…`). Screenshot:
+  [`docs/evidence/v1.2.0/live-muse-jungle-pages-dev.png`](docs/evidence/v1.2.0/live-muse-jungle-pages-dev.png).
 - **Live Arena upload:** not yet retried for 1.2.0. The 2026-11-21 attempt
   found `https://jungle-leaderboard.pages.dev/arena/upload/` is not yet a
   separate route on the public site (it returned the leaderboard homepage;

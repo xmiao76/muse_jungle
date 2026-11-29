@@ -51,6 +51,9 @@ target/
 /public/
 public/
 
+# Wrangler's local cache from `wrangler pages deploy` (account/project ids).
+.wrangler/
+
 # Arena tooling (dev-only; release/ artifacts ARE committed)
 node_modules/
 tools/bin/

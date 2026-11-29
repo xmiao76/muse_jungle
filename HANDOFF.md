@@ -45,6 +45,14 @@
 > (`c4870a6f…`, 90,305 bytes), proven identical play vs `9abcbd5e` over
 > 260 paired games (STRENGTH rows 30/30b); admission, current Arena
 > conformance, Chrome/Edge smoke, and screenshots re-passed.
+>
+> **Cloudflare deploy (2026-11-29):** `public/` from commit `4f474af` was
+> deployed to Pages project `muse-jungle` as production deployment
+> `ace0ad23`, replacing the stale `40a0a81` build. Verified at
+> https://muse-jungle.pages.dev: 22/22 files byte-identical, wasm MIME
+> correct, and the Chrome/Edge live smoke passes (engine worker, identity,
+> Hard reply ≤1 s, byte-identical Arena download). The public Arena upload
+> was not performed.
 
 Snapshot: 2026-11-21 23:45 PST. Repo `C:\GitHub\muse_jungle`, branch `main`,
 everything below is **uncommitted** on top of `22d69d8` (tag `v1.0.0`).
